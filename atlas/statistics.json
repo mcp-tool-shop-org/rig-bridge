@@ -120,8 +120,8 @@
         "path": ".github/workflows/pages.yml"
       },
       {
-        "commits": 5,
-        "lines": 14,
+        "commits": 6,
+        "lines": 19,
         "path": ".github/workflows/release.yml"
       },
       {
@@ -130,8 +130,8 @@
         "path": "ARCHITECTURE.md"
       },
       {
-        "commits": 9,
-        "lines": 373,
+        "commits": 10,
+        "lines": 382,
         "path": "atlas/README.md"
       },
       {
@@ -140,18 +140,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 9,
-        "lines": 1585,
+        "commits": 10,
+        "lines": 1611,
         "path": "atlas/page.json"
       },
       {
-        "commits": 9,
-        "lines": 1918,
+        "commits": 10,
+        "lines": 2000,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 9,
-        "lines": 8336,
+        "commits": 10,
+        "lines": 8349,
         "path": "atlas/structure.json"
       },
       {
@@ -190,51 +190,59 @@
     "level": "low",
     "reason": "fewer than 30 qualifying commits in the window, and fewer than 25 source files reach 10 revisions"
   },
-  "generatedAt": "2026-12-05T18:44:51.962Z",
+  "generatedAt": "2026-12-05T19:23:37.854Z",
   "generatedFrom": {
-    "commit": "441451449f46cf56244fa2ce2aa36f1689296efd"
+    "commit": "bd826289f0994d01fcedcaa5ec5b17d6d28892f6"
+  },
+  "packageImports": {
+    "filesWithLeftOutImports": 0,
+    "importSitesNotPackageNames": 0,
+    "importSitesPackageInternal": 0,
+    "importSitesResolvedInRepository": 0,
+    "namesLeftOut": {},
+    "namesLeftOutOmitted": 0
   },
   "pairs": [
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 5,
-      "shared": 5,
+      "either": 6,
+      "shared": 6,
       "strength": 1
     }
   ],
@@ -248,16 +256,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "both",
-    "headDate": "2026-12-01T06:01:22-05:00",
+    "headDate": "2026-12-05T14:18:37-05:00",
     "inScopeFiles": 93,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 20,
+    "qualifyingCommits": 21,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-04T11:01:22.000Z",
+    "since": "2026-06-08T19:18:37.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
