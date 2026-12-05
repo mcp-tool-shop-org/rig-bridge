@@ -13,15 +13,15 @@
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "2856146378e6f1924dc92e967a4392ff0967f794977dcc465ac378faab188b0a",
+          "hash": "15f06b50d7b80fca8300ce394e0e91df2fb1152d439ae907cdc1fbb91d2f485c",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "cf1ad38464c54f14127d46750a5763f224b286cac09ac46aafc8ebbcd993f3ff",
+          "hash": "186759944a5f149676ed74fa56af1ce15d77a355c81f2bf01149174c95598e75",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "442f1b69d7f6e3e83c514d130beee55a51549cc4f27b529f158a9416d551ef90",
+          "hash": "3fd3f595e566004c7b7fc82c5f32011e6300a277d10ac48360f701043f2b2f30",
           "path": ".github/workflows/release.yml"
         }
       ],
@@ -202,7 +202,7 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "0607a19c4f60b635244a906c7ad2424359b50e20c4a83bc140f202abce4a941e",
+          "hash": "c7c4430187f65ae5492eb9b95e4662ad80a1ec0e0a07c487461e14e709a3d466",
           "path": "site/package-lock.json"
         },
         {
@@ -3434,6 +3434,9 @@
             "v[0-9]+.[0-9]+.[0-9]+",
             "v[0-9]+.[0-9]+.[0-9]+-*"
           ]
+        },
+        {
+          "event": "workflow_dispatch"
         }
       ],
       "uses": [
@@ -3491,7 +3494,7 @@
   "edges": [],
   "engine": "1.26.0",
   "generatedFrom": {
-    "commit": "4b069009d77895fd57df77595265233ed8c4edd5",
+    "commit": "441451449f46cf56244fa2ce2aa36f1689296efd",
     "tracked": 88
   },
   "landings": [

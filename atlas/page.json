@@ -19,30 +19,37 @@
   "changes": {
     "fileCounts": {
       "added": 0,
-      "changed": 1,
+      "changed": 4,
       "moved": 0,
-      "parts": 1,
+      "parts": 2,
       "removed": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "Release now also starts by hand.",
+        "subjects": [
+          ".github/workflows/release.yml"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-11-11; 1 file changed content.",
+        "sentence": "4 files changed content, across 2 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "012aa48de275d3c5cd2657fbf75e32c0ff74c2ff",
-      "generatedAt": "2026-11-11T22:35:34.152Z"
+      "commit": "4b069009d77895fd57df77595265233ed8c4edd5",
+      "generatedAt": "2026-11-12T00:43:02.206Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [],
   "changesTogetherNote": [
     "Window: 180 days; a pair counts from 3 shared commits, since the window holds fewer than 30 qualifying commits."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "4b069009d77895fd57df77595265233ed8c4edd5",
+  "commit": "441451449f46cf56244fa2ce2aa36f1689296efd",
   "defaultBranch": "main",
   "derived": "6 parts, mostly TypeScript (48 files), CSS (2), Astro (1) and JavaScript (1). Work enters through 4 doors; ci, Deploy site to GitHub Pages, Release and rig-bridge each reach 1 part, and ci is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.",
   "doors": [
@@ -193,7 +200,8 @@
       ],
       "stages": [],
       "triggers": [
-        "when a tag matching `v[0-9]+.[0-9]+.[0-9]+` or `v[0-9]+.[0-9]+.[0-9]+-*` is pushed"
+        "when a tag matching `v[0-9]+.[0-9]+.[0-9]+` or `v[0-9]+.[0-9]+.[0-9]+-*` is pushed",
+        "or by hand"
       ]
     },
     {
@@ -232,7 +240,7 @@
   "edges": [],
   "engine": "1.26.0",
   "generated": [],
-  "generatedAt": "2026-11-12T00:43:02.206Z",
+  "generatedAt": "2026-12-05T18:44:51.962Z",
   "limits": [
     "9 writes and 46 reads go to a path their caller passes, not to this repository.",
     "2 commands are built at run time and not followed.",
