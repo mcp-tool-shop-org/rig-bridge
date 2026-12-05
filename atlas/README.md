@@ -1,15 +1,14 @@
 # rig-bridge: how it works
 
-Mapped at 2026-12-05 from commit 4414514 by Atlas 1.26.0.
+Mapped at 2026-12-05 from commit bd82628 by Atlas 1.28.0.
 
 ## What this is
 
 6 parts, mostly TypeScript (48 files), CSS (2), Astro (1) and JavaScript (1). Work enters through 4 doors; ci, Deploy site to GitHub Pages, Release and rig-bridge each reach 1 part, and ci is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.
 
-## What changed since 2026-11-12 (4b06900)
+## What changed since 2026-12-05 (4414514)
 
-- Release now also starts by hand.
-- 4 files changed content, across 2 parts.
+Nothing structural changed since 2026-12-05; 1 file changed content.
 
 ## What comes in
 
@@ -106,7 +105,7 @@ Nothing in this repository writes to a tracked place this map can see.
 
 ## Hand-authored
 
-People write .github/, docs/, the repository root, schemas/ and site/. Nothing in this repository writes to them.
+People write .github/, docs/, the repository root and site/. Nothing in this repository writes to them. The data in schemas/ is written by no code this map names.
 
 ## Where to start
 
