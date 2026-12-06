@@ -52,7 +52,7 @@ jobs:
       # advisory it did not touch. Standing debt is printed, not failed.
       - name: Audit dependencies (delta vs base)
         if: github.event_name == 'pull_request'
-        uses: mcp-tool-shop-org/.github/.github/actions/delta-audit@b76d205aa0878d00bffc0b38c4bc9620a61471e4 # v1.0.0
+        uses: mcp-tool-shop-org/.github/.github/actions/delta-audit@82efc6ff900522c07286c1b3f9833f32217d2284 # v1.0.0
         with:
           level: high
       - run: npm run typecheck
