@@ -29,6 +29,11 @@ export class EnvelopeParseError extends Error {
 }
 
 export function parseEnvelope(raw: string): Envelope {
+  if (typeof raw !== "string") {
+    throw new EnvelopeParseError(
+      `envelope must be a string, got ${typeof raw}`,
+    );
+  }
   // Body-size guard (B-ENG-001). Measure UTF-8 byte length so the cap is
   // physical, not character-count: a 50MB cap on string.length would let
   // a 100MB-on-disk file slip through if it's full of 2-byte chars. Use
@@ -43,10 +48,10 @@ export function parseEnvelope(raw: string): Envelope {
     );
   }
 
-  // Tolerate a leading BOM (per §4.1, BOMs are normalized away in body
-  // hashing — but a frontmatter parse that hits a BOM-prefixed file will
+  // Tolerate leading BOM(s) (per §4.1, leading BOMs are normalized away in body
+  // hashing — a frontmatter parse that hits a BOM-prefixed file would
   // otherwise fail to match the opening fence).
-  const text = raw.startsWith("﻿") ? raw.slice(1) : raw;
+  const text = raw.replace(/^\uFEFF+/, "");
 
   const lf = text.replace(/\r\n?/g, "\n");
   const lines = lf.split("\n");

@@ -10,7 +10,7 @@ updates:
       day: monday
       time: "10:00"
       timezone: America/New_York
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels:
       - dependencies
     commit-message:
@@ -22,6 +22,26 @@ updates:
           - minor
           - patch
 
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+      day: monday
+      time: "10:00"
+      timezone: America/New_York
+    open-pull-requests-limit: 0
+    labels:
+      - dependencies
+      - site
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      site-npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -29,7 +49,7 @@ updates:
       day: monday
       time: "10:00"
       timezone: America/New_York
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     labels:
       - dependencies
       - github-actions
