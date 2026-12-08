@@ -149,6 +149,12 @@ describe("normalizeBody — §4.1 edge cases (F-TST-001)", () => {
       expect(normalizeBody("﻿hello\n")).toBe("hello\n");
     });
 
+    it("strips repeated leading BOMs idempotently", () => {
+      expect(normalizeBody("\uFEFF\uFEFFhello\n")).toBe("hello\n");
+      expect(normalizeBody("\uFEFF\uFEFF")).toBe("\n");
+      expect(bodyHash("\uFEFF\uFEFFhello\n")).toBe(bodyHash("hello\n"));
+    });
+
     it("does NOT strip a BOM that appears mid-body (only leading is rule 4)", () => {
       // A BOM character literally inside the body (not at byte 0) is
       // "internal content" and must not be stripped — that would silently

@@ -11,8 +11,6 @@
 
 import { createHash } from "node:crypto";
 
-const BOM = "﻿";
-
 export function normalizeBody(raw: string): string {
   // §4.1 normalization, applied in the spec's prose order:
   //   1. Line endings: CRLF/CR -> LF
@@ -26,7 +24,7 @@ export function normalizeBody(raw: string): string {
   const lines = lf.split("\n").map((line) => line.replace(/[ \t]+$/, ""));
   const joined = lines.join("\n");
   const withTerminal = joined.replace(/\n+$/, "") + "\n";
-  return withTerminal.startsWith(BOM) ? withTerminal.slice(1) : withTerminal;
+  return withTerminal.replace(/^\uFEFF+/, "");
 }
 
 export function bodyHash(raw: string): string {

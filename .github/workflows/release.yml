@@ -3,7 +3,7 @@ name: Release
 # Fires on git tags shaped like v1.0.0, v1.0.1, v1.1.0, etc.
 # - Builds + verifies (typecheck + tests).
 # - Publishes to npm with --provenance (uses NPM_TOKEN secret).
-# - Creates a GitHub Release with auto-generated notes.
+# - Creates a draft GitHub Release with auto-generated notes.
 
 on:
   push:
@@ -16,17 +16,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-permissions:
-  contents: write     # needed to create the GitHub Release
-  id-token: write     # needed for npm --provenance attestation
+permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write     # needed to create the GitHub Release
+      id-token: write     # needed for npm --provenance attestation
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0      # fetch tags + history so gh release notes can compute since-last-tag
 
       - name: Set up Node
@@ -70,11 +72,12 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release (draft)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
+            --draft \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --verify-tag
