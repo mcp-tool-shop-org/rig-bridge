@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-08
+
+### Security
+
+- **OpenSSF Scorecard & Best Practices hardening:** Scoped workflow `permissions: {}` at top level with minimal per-job permissions, set `persist-credentials: false` on `actions/checkout` across `ci.yml`, `pages.yml`, `release.yml`, and `scorecard.yml`, added the weekly OpenSSF Scorecard analysis workflow, and added the OpenSSF Best Practices Passing badge to `README.md`.
+- **Supply-chain & dependency hygiene:** Pinned GitHub Actions to full commit SHAs (`v7`/`v8`/Node 24-compatible releases), tightened `dependabot.yml` (`open-pull-requests-limit: 0`, added `/site` ecosystem), upgraded `vitest` (`^5.0.0`), `astro` (`^7.3.3` in `site/`), and `devalue` (`5.9.3+`), and resolved npm audit advisories in both root and `site/` lockfiles.
+- **Parser & normalization hardening + fuzz suite:** Added input type guard and multi-BOM normalization (`replace(/^\uFEFF+/, "")`) in `src/engine/envelope.ts` and `src/engine/body-hash.ts`, plus a property-based fuzz test suite (`src/fuzz.test.ts` with `fast-check`).
+- **Governance docs:** Added `CONTRIBUTING.md` and expanded `SECURITY.md` with private reporting instructions, response targets, and disclosure policy.
+
+### Fixed
+
+- **CI & release workflows:** Added `concurrency` and `workflow_dispatch` to `release.yml`, switched `release.yml` to create draft GitHub Releases (`--draft`), ran PR checks unconditionally in `ci.yml` with delta audit gating (`delta-audit`), moved CI to Node 22, added `pages.yml` build checks on PRs, and adopted `@dogfood-lab/atlas@1.28.0` repository map checking in CI.
+
 ## [1.0.2] - 2026-05-15
 
 ### Fixed
