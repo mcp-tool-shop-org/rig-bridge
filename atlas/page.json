@@ -18,36 +18,147 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
+      "added": 7,
       "assigned": 0,
-      "changed": 1,
+      "changed": 32,
       "moved": 0,
-      "parts": 1,
+      "parts": 4,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "ci's push trigger now also names `codecov.yml`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "ci no longer runs src/cli-e2e.test.ts, src/cli.test.ts, src/commands/close.test.ts and 21 more.",
+        "subjects": [
+          ".github/workflows/ci.yml",
+          "src/cli-e2e.test.ts",
+          "src/cli.test.ts",
+          "src/commands/close.test.ts",
+          "src/commands/init.test.ts",
+          "src/commands/new.test.ts",
+          "src/commands/relay.test.ts",
+          "src/commands/send.test.ts",
+          "src/commands/status.test.ts",
+          "src/commands/sync.test.ts",
+          "src/commands/thread.test.ts",
+          "src/cross-rig.test.ts",
+          "src/engine/body-hash.test.ts",
+          "src/engine/config.test.ts",
+          "src/engine/envelope.test.ts",
+          "src/engine/git-diff.test.ts",
+          "src/engine/git.test.ts",
+          "src/engine/peer-rigs.test.ts",
+          "src/engine/rig-id.test.ts",
+          "src/engine/schema-validator.test.ts",
+          "src/engine/status.test.ts",
+          "src/engine/threads.test.ts",
+          "src/engine/validate-file.test.ts",
+          "src/engine/verify-hash.test.ts",
+          "src/smoke.test.ts"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages now also starts on a pull request to main touching 2 paths.",
+        "subjects": [
+          ".github/workflows/pages.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 2 more changes to doors.",
+        "subjects": []
+      },
+      {
+        "kind": "landing",
+        "sentence": "package.json is now also read by src/site-a11y.test.ts.",
+        "subjects": [
+          "package.json",
+          "src/site-a11y.test.ts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/ is now read by CONTRIBUTING.md.",
+        "subjects": [
+          "site/",
+          "CONTRIBUTING.md"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/src/components/MarkdownContent.astro is now read by src/site-a11y.test.ts.",
+        "subjects": [
+          "site/src/components/MarkdownContent.astro",
+          "src/site-a11y.test.ts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 1 more new writer or reader of a place.",
+        "subjects": []
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-05; 1 file changed content.",
+        "sentence": "7 files added and 32 changed content, across 4 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "441451449f46cf56244fa2ce2aa36f1689296efd",
-      "generatedAt": "2026-12-05T18:44:51.962Z"
+      "commit": "bd826289f0994d01fcedcaa5ec5b17d6d28892f6",
+      "generatedAt": "2026-12-05T19:23:37.854Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [],
   "changesTogetherNote": [
-    "Window: 180 days; a pair counts from 3 shared commits, since the window holds fewer than 30 qualifying commits."
+    "Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 0,
-  "commit": "bd826289f0994d01fcedcaa5ec5b17d6d28892f6",
+  "commit": "d43960b854d006dd75bc0b71cd4e4de26a6a74f1",
   "defaultBranch": "main",
-  "derived": "6 parts, mostly TypeScript (48 files), CSS (2), Astro (1) and JavaScript (1). Work enters through 4 doors; ci, Deploy site to GitHub Pages, Release and rig-bridge each reach 1 part, and ci is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.",
+  "derived": "6 parts, mostly TypeScript (50 files), Astro (3), CSS (2) and JavaScript (1). Work enters through 5 doors; Deploy site to GitHub Pages, ci, Release and rig-bridge each reach 1 part, and Deploy site to GitHub Pages is followed because it comes first by name. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.",
   "doors": [
+    {
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/pages.yml",
+      "id": ".github/workflows/pages.yml",
+      "landings": [],
+      "name": "Deploy site to GitHub Pages",
+      "pushes": false,
+      "reach": [
+        {
+          "boundary": "site",
+          "depth": 0,
+          "files": 7
+        }
+      ],
+      "runs": [
+        "site/astro.config.mjs",
+        "site/src/"
+      ],
+      "runsCount": 2,
+      "runsMore": 0,
+      "sends": [
+        "deploys the site on a push to main or by hand"
+      ],
+      "stages": [],
+      "triggers": [
+        "on a pull request to main touching 2 paths",
+        "on a push to main touching 2 paths",
+        "or by hand"
+      ]
+    },
     {
       "builds": [
         "src/"
@@ -67,74 +178,21 @@
         {
           "boundary": "src",
           "depth": 0,
-          "files": 46
+          "files": 48
         }
       ],
       "runs": [
-        "src/cli.ts",
-        "src/cli-e2e.test.ts",
-        "src/cli.test.ts",
-        "src/commands/close.test.ts",
-        "src/commands/init.test.ts",
-        "src/commands/new.test.ts",
-        "src/commands/relay.test.ts",
-        "src/commands/send.test.ts",
-        "src/commands/status.test.ts",
-        "src/commands/sync.test.ts",
-        "src/commands/thread.test.ts",
-        "src/cross-rig.test.ts",
-        "src/engine/body-hash.test.ts",
-        "src/engine/config.test.ts",
-        "src/engine/envelope.test.ts",
-        "src/engine/git-diff.test.ts",
-        "src/engine/git.test.ts",
-        "src/engine/peer-rigs.test.ts",
-        "src/engine/rig-id.test.ts",
-        "src/engine/schema-validator.test.ts",
-        "src/engine/status.test.ts",
-        "src/engine/threads.test.ts",
-        "src/engine/validate-file.test.ts",
-        "src/engine/verify-hash.test.ts",
-        "src/smoke.test.ts"
+        "src/cli.ts"
       ],
-      "runsCount": 25,
-      "runsMore": 22,
-      "sends": [],
+      "runsCount": 1,
+      "runsMore": 0,
+      "sends": [
+        "uploads coverage to Codecov"
+      ],
       "stages": [],
       "triggers": [
         "on a pull request",
-        "on a push touching 11 paths",
-        "or by hand"
-      ]
-    },
-    {
-      "checks": [],
-      "checksCount": 0,
-      "checksMore": 0,
-      "file": ".github/workflows/pages.yml",
-      "id": ".github/workflows/pages.yml",
-      "landings": [],
-      "name": "Deploy site to GitHub Pages",
-      "pushes": false,
-      "reach": [
-        {
-          "boundary": "site",
-          "depth": 0,
-          "files": 5
-        }
-      ],
-      "runs": [
-        "site/astro.config.mjs",
-        "site/src/"
-      ],
-      "runsCount": 2,
-      "runsMore": 0,
-      "sends": [
-        "deploys the site"
-      ],
-      "stages": [],
-      "triggers": [
-        "on a push to main touching 2 paths",
+        "on a push touching 12 paths",
         "or by hand"
       ]
     },
@@ -157,7 +215,7 @@
         {
           "boundary": "src",
           "depth": 0,
-          "files": 46
+          "files": 48
         }
       ],
       "runs": [
@@ -185,10 +243,12 @@
         "src/engine/threads.test.ts",
         "src/engine/validate-file.test.ts",
         "src/engine/verify-hash.test.ts",
+        "src/fuzz.test.ts",
+        "src/site-a11y.test.ts",
         "src/smoke.test.ts"
       ],
-      "runsCount": 25,
-      "runsMore": 22,
+      "runsCount": 27,
+      "runsMore": 24,
       "sends": [
         "publishes to npm",
         "creates a GitHub release"
@@ -196,6 +256,29 @@
       "stages": [],
       "triggers": [
         "when a tag matching `v[0-9]+.[0-9]+.[0-9]+` or `v[0-9]+.[0-9]+.[0-9]+-*` is pushed",
+        "or by hand"
+      ]
+    },
+    {
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/scorecard.yml",
+      "id": ".github/workflows/scorecard.yml",
+      "landings": [],
+      "name": "OpenSSF Scorecard",
+      "pushes": false,
+      "reach": [],
+      "runs": [],
+      "runsCount": 0,
+      "runsMore": 0,
+      "sends": [
+        "uploads a SARIF report to code scanning"
+      ],
+      "stages": [],
+      "triggers": [
+        "on a `branch_protection_rule` event",
+        "on a schedule (`7 9 * * 3`), Wednesday at 09:07 UTC",
         "or by hand"
       ]
     },
@@ -235,13 +318,13 @@
   "edges": [],
   "engine": "1.28.0",
   "generated": [],
-  "generatedAt": "2026-12-05T19:23:37.854Z",
+  "generatedAt": "2026-12-29T19:22:38.962Z",
   "limits": [
-    "9 writes and 46 reads go to a path their caller passes, not to this repository.",
+    "9 writes and 44 reads go to a path their caller passes, not to this repository.",
     "2 commands are built at run time and not followed.",
-    "Statistics confidence is low: fewer than 30 qualifying commits in the window, and fewer than 25 source files reach 10 revisions."
+    "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
-  "mainDoor": ".github/workflows/ci.yml",
+  "mainDoor": ".github/workflows/pages.yml",
   "partLabels": {
     ".github": ".github",
     "docs": "docs",
@@ -253,340 +336,7 @@
   "parts": 6,
   "readers": [],
   "repo": "mcp-tool-shop-org/rig-bridge",
-  "sequences": [
-    {
-      "entry": "main",
-      "file": "src/cli.ts",
-      "inner": [
-        {
-          "file": "src/commands/init.ts",
-          "name": "runInit",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runInit`",
-          "steps": [
-            {
-              "name": "normalizeRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`normalizeRigId`"
-            },
-            {
-              "name": "validateRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateRigId`"
-            },
-            {
-              "name": "isGitRepo",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`isGitRepo`"
-            },
-            {
-              "name": "repoRoot",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`repoRoot`"
-            },
-            {
-              "name": "writeConfig",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`writeConfig`"
-            },
-            {
-              "name": "configPath",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`configPath`"
-            }
-          ]
-        },
-        {
-          "file": "src/commands/new.ts",
-          "name": "runNew",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runNew`",
-          "steps": [
-            {
-              "name": "repoRoot",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`repoRoot`"
-            },
-            {
-              "name": "readConfig",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`readConfig`"
-            },
-            {
-              "name": "renderEnvelope",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`renderEnvelope`"
-            }
-          ]
-        },
-        {
-          "file": "src/commands/send.ts",
-          "name": "runSend",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runSend`",
-          "steps": [
-            {
-              "name": "validateRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateRigId`"
-            },
-            {
-              "name": "repoRoot",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`repoRoot`"
-            },
-            {
-              "name": "readConfig",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`readConfig`"
-            },
-            {
-              "name": "markerToStatusClass",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`markerToStatusClass`"
-            },
-            {
-              "name": "bodyHash",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`bodyHash`"
-            },
-            {
-              "name": "validateFrontmatter",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateFrontmatter`"
-            },
-            {
-              "name": "renderEnvelope",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`renderEnvelope`"
-            },
-            {
-              "name": "safeCommit",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`safeCommit`"
-            },
-            {
-              "name": "safePush",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`safePush`"
-            }
-          ]
-        },
-        {
-          "file": "src/commands/close.ts",
-          "name": "runClose",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runClose`",
-          "steps": [
-            {
-              "name": "repoRoot",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`repoRoot`"
-            },
-            {
-              "name": "readConfig",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`readConfig`"
-            },
-            {
-              "name": "markerToStatusClass",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`markerToStatusClass`"
-            },
-            {
-              "name": "findPeerRigs",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`findPeerRigs`"
-            },
-            {
-              "name": "bodyHash",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`bodyHash`"
-            },
-            {
-              "name": "validateFrontmatter",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateFrontmatter`"
-            },
-            {
-              "name": "renderEnvelope",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`renderEnvelope`"
-            },
-            {
-              "name": "safeCommit",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`safeCommit`"
-            },
-            {
-              "name": "safePush",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`safePush`"
-            }
-          ]
-        },
-        {
-          "file": "src/commands/relay.ts",
-          "name": "runRelay",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runRelay`",
-          "steps": [
-            {
-              "name": "repoRoot",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`repoRoot`"
-            },
-            {
-              "name": "readConfig",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`readConfig`"
-            },
-            {
-              "name": "runGit",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`runGit`"
-            },
-            {
-              "name": "validateRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateRigId`"
-            },
-            {
-              "name": "parseEnvelope",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`parseEnvelope`"
-            },
-            {
-              "name": "normalizeRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`normalizeRigId`"
-            },
-            {
-              "name": "validateRigId",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateRigId`"
-            },
-            {
-              "name": "bodyHash",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`bodyHash`"
-            },
-            {
-              "name": "validateFrontmatter",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`validateFrontmatter`"
-            },
-            {
-              "name": "renderEnvelope",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`renderEnvelope`"
-            },
-            {
-              "name": "runGit",
-              "part": "src",
-              "partLabel": "src",
-              "phrase": "`runGit`"
-            }
-          ]
-        }
-      ],
-      "part": "src",
-      "partLabel": "src",
-      "phrase": "`main`",
-      "steps": [
-        {
-          "name": "runInit",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runInit`"
-        },
-        {
-          "name": "runNew",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runNew`"
-        },
-        {
-          "name": "runSend",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runSend`"
-        },
-        {
-          "name": "runClose",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runClose`"
-        },
-        {
-          "name": "runStatus",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runStatus`"
-        },
-        {
-          "name": "runThread",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runThread`"
-        },
-        {
-          "name": "runSync",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runSync`"
-        },
-        {
-          "name": "runRelay",
-          "part": "src",
-          "partLabel": "src",
-          "phrase": "`runRelay`"
-        }
-      ]
-    }
-  ],
+  "sequences": [],
   "startBeside": [
     {
       "files": [
@@ -615,11 +365,12 @@
     "src/engine/config.ts",
     "src/engine/rig-id.ts"
   ],
+  "startReason": "This path follows ci, since Deploy site to GitHub Pages runs no file that leads on into code this map can follow.",
   "summary": null,
   "summaryFrom": null,
-  "testFiles": 24,
+  "testFiles": 26,
   "testedBy": {
-    "src": 24
+    "src": 25
   },
   "testedCodeParts": 1,
   "unnamedWrites": 0,

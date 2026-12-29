@@ -1,79 +1,47 @@
 # rig-bridge: how it works
 
-Mapped at 2026-12-05 from commit bd82628 by Atlas 1.28.0.
+Mapped at 2026-12-29 from commit d43960b by Atlas 1.28.0.
 
 ## What this is
 
-6 parts, mostly TypeScript (48 files), CSS (2), Astro (1) and JavaScript (1). Work enters through 4 doors; ci, Deploy site to GitHub Pages, Release and rig-bridge each reach 1 part, and ci is followed because a pull request goes through it. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.
+6 parts, mostly TypeScript (50 files), Astro (3), CSS (2) and JavaScript (1). Work enters through 5 doors; Deploy site to GitHub Pages, ci, Release and rig-bridge each reach 1 part, and Deploy site to GitHub Pages is followed because it comes first by name. It publishes to npm. It deploys a site to GitHub Pages. People run rig-bridge.
 
-## What changed since 2026-12-05 (4414514)
+## What changed since 2026-12-05 (bd82628)
 
-Nothing structural changed since 2026-12-05; 1 file changed content.
+- ci's push trigger now also names `codecov.yml`.
+- ci no longer runs src/cli-e2e.test.ts, src/cli.test.ts, src/commands/close.test.ts and 21 more.
+- Deploy site to GitHub Pages now also starts on a pull request to main touching 2 paths.
+- And 2 more changes to doors.
+- package.json is now also read by src/site-a11y.test.ts.
+- site/ is now read by CONTRIBUTING.md.
+- site/src/components/MarkdownContent.astro is now read by src/site-a11y.test.ts.
+- And 1 more new writer or reader of a place.
+- 7 files added and 32 changed content, across 4 parts.
 
 ## What comes in
 
-1. **ci.** On a pull request; on a push touching 11 paths; or by hand. Runs src/cli.ts, src/cli-e2e.test.ts, src/cli.test.ts and 22 more; builds src/.
-2. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
-3. **Release.** When a tag matching `v[0-9]+.[0-9]+.[0-9]+` or `v[0-9]+.[0-9]+.[0-9]+-*` is pushed; or by hand. Runs src/cli.ts, src/cli-e2e.test.ts, src/cli.test.ts and 22 more; builds src/.
-4. **rig-bridge** (a command people run). Runs src/cli.ts.
+1. **Deploy site to GitHub Pages.** On a pull request to main touching 2 paths; on a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
+2. **ci.** On a pull request; on a push touching 12 paths; or by hand. Runs src/cli.ts; builds src/.
+3. **Release.** When a tag matching `v[0-9]+.[0-9]+.[0-9]+` or `v[0-9]+.[0-9]+.[0-9]+-*` is pushed; or by hand. Runs src/cli.ts, src/cli-e2e.test.ts, src/cli.test.ts and 24 more; builds src/.
+4. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`7 9 * * 3`), Wednesday at 09:07 UTC; or by hand. Runs no file this map can see.
+5. **rig-bridge** (a command people run). Runs src/cli.ts.
 
-## What happens through ci
+## What happens through Deploy site to GitHub Pages
 
-1. The workflow runs 25 files in src; it builds src/ in src.
-   1. Inside src/cli.ts, `main` does, in order:
-      1. `runInit`
-      2. `runNew`
-      3. `runSend`
-      4. `runClose`
-      5. `runStatus`
-      6. `runThread`
-      7. `runSync`
-      8. `runRelay`
-   2. **`runInit`** runs, in order: `normalizeRigId`, `validateRigId`, `isGitRepo`, `repoRoot`, `writeConfig` and `configPath`.
-   3. **`runNew`** runs, in order: `repoRoot`, `readConfig` and `renderEnvelope`.
-   4. **`runSend`** runs, in order:
-      1. `validateRigId`
-      2. `repoRoot`
-      3. `readConfig`
-      4. `markerToStatusClass`
-      5. `bodyHash`
-      6. `validateFrontmatter`
-      7. `renderEnvelope`
-      8. `safeCommit`
-      9. `safePush`
-   5. **`runClose`** runs, in order:
-      1. `repoRoot`
-      2. `readConfig`
-      3. `markerToStatusClass`
-      4. `findPeerRigs`
-      5. `bodyHash`
-      6. `validateFrontmatter`
-      7. `renderEnvelope`
-      8. `safeCommit`
-      9. `safePush`
-   6. **`runRelay`** runs, in order:
-      1. `repoRoot`
-      2. `readConfig`
-      3. `runGit`
-      4. `validateRigId`
-      5. `parseEnvelope`
-      6. `normalizeRigId`
-      7. `validateRigId`
-      8. `bodyHash`
-      9. `validateFrontmatter`
-      10. `renderEnvelope`
-      11. `runGit`
-2. It runs git.
+1. The workflow runs site/astro.config.mjs and site/src/ in the site.
+2. It deploys the site on a push to main or by hand.
 
 ## Who reads the results
 
-ci writes nothing this map can see.
+Deploy site to GitHub Pages writes nothing this map can see.
 
 ## The other doors
 
-**Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site.
+**ci** runs src/cli.ts, builds src/, runs git, and uploads coverage to Codecov.
 
-**Release** runs src/cli.ts, src/cli-e2e.test.ts, src/cli.test.ts and 22 more, builds src/, runs git, publishes to npm, and creates a GitHub release.
+**Release** runs src/cli.ts, src/cli-e2e.test.ts, src/cli.test.ts and 24 more, builds src/, runs git, publishes to npm, and creates a GitHub release.
+
+**OpenSSF Scorecard** runs no file this map can see and uploads a SARIF report to code scanning.
 
 **rig-bridge** (a command people run) runs src/cli.ts and runs git.
 
@@ -85,7 +53,7 @@ ci writes nothing this map can see.
 
 No two source files changed together often enough to name.
 
-Window: 180 days; a pair counts from 3 shared commits, since the window holds fewer than 30 qualifying commits.
+Window: 180 days; a pair counts from 3 shared commits, since 0 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 
@@ -111,14 +79,14 @@ People write .github/, docs/, the repository root and site/. Nothing in this rep
 
 .github/workflows/ci.yml → src/cli.ts → src/commands/init.ts → src/engine/config.ts → src/engine/rig-id.ts
 
-Read those in order to follow one pull request end to end.
+Read those in order to follow one pull request end to end. This path follows ci, since Deploy site to GitHub Pages runs no file that leads on into code this map can follow.
 
 Beside the path, src/cli.ts also calls src/commands/new.ts, src/commands/send.ts, src/commands/close.ts, src/commands/status.ts and 3 more files. Beside the path, src/commands/init.ts also calls src/engine/git.ts.
 
 ## What this map cannot see
 
-- 9 writes and 46 reads go to a path their caller passes, not to this repository.
+- 9 writes and 44 reads go to a path their caller passes, not to this repository.
 - 2 commands are built at run time and not followed.
-- Statistics confidence is low: fewer than 30 qualifying commits in the window, and fewer than 25 source files reach 10 revisions.
+- Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.

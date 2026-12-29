@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-29
+
+### Performance
+- Reduced `rig-bridge sync --auto` fast-forward git subprocesses from `13` to `<= 7` and remote network calls from `3` to `1` (`fetch` only) via `safePull` `skipFetch`/`ffOnly` local fast-forward and consolidated `git status --porcelain=v2 --branch`, `git rev-list --left-right --count`, and `git diff --name-status` queries (#44)
+- Added `parseEnvelopeHeader` / chunked `readEnvelopeHeader` (`4 KB` initial read) for metadata scans (`threads`, `peer-rigs`, `relay`) cutting disk reads by `~80%` across 500 large envelopes, and removed duplicate `normalizeBody` passes inside `parseEnvelope` (#44)
+
+### Accessibility & Site
+- Upgraded `site/` to `@mcptoolshop/site-theme` `^2.4.1` with `css-what@^8.1.0` & `domutils@^4.1.2` audit overrides (`0` vulnerabilities) and remediated all 5 WCAG 2.2 AA landing/Starlight insights (`#71717a` interactive border contrast, `>= 24px` nav/footer targets, `320px` reflow, `Search.astro` label-in-name, keyboard-scrollable code blocks & tables, and scoped dark/light contrast tokens) (#43)
+
 ## [1.0.3] - 2026-12-08
 
 ### Security
