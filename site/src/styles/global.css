@@ -1,3 +1,102 @@
 @import "tailwindcss";
 @import "@mcptoolshop/site-theme/styles/theme.css";
 @source "../../node_modules/@mcptoolshop/site-theme";
+
+/* SC 1.4.11: Interactive & component borders >= 3:1 on #09090b (#71717a = 4.12:1, 3.67:1 on #18181b) */
+@theme {
+  --color-edge: #71717a;
+  --color-edge-interactive: #71717a;
+}
+
+/* SC 2.5.8: Minimum 24x24px target size on header, footer, and button controls */
+header nav a,
+header summary,
+header > a,
+header > div > a,
+footer nav a,
+main button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  min-width: 24px;
+}
+
+header nav a,
+footer nav a {
+  padding-block: 0.25rem;
+}
+
+footer p a {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+
+/* SC 1.4.10 Reflow (320px viewport) & overflow guards */
+.grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+main,
+main section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+footer nav {
+  flex-wrap: wrap;
+}
+
+div:has(> table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main [data-copy-card] p:has(> code) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+main :not(pre) > code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* SC 2.1.1 / SC 2.4.7: Visible focus indicator for keyboard-scrollable code & tables */
+main pre:focus-visible,
+main [data-copy-card] p:has(> code):focus-visible,
+div:has(> table):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Forced-colors (Windows High Contrast) focus indicators and borders */
+@media (forced-colors: active) {
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  header a,
+  header summary,
+  main a,
+  main pre,
+  div:has(> table),
+  section {
+    border-color: CanvasText;
+  }
+}
