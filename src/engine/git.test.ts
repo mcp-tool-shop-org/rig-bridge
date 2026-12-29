@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import {
   runGit,
@@ -12,6 +13,14 @@ import {
   repoRoot,
   GitError,
 } from "./git.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawnSync: vi.fn(actual.spawnSync),
+  };
+});
 
 // B-TST-001 (Stage C wave 1): surface teardown failures and tolerate
 // transient Windows file-locks via maxRetries.
@@ -236,6 +245,53 @@ describe("safePull", () => {
         cleanupTempDir(remote2);
       }
     } finally {
+      cleanupTempDir(bare);
+    }
+  });
+
+  it("supports skipFetch + ffOnly for local fast-forward without extra remote calls", () => {
+    const bare = mkdtempSync(join(tmpdir(), "rig-bridge-bare-ffonly-"));
+    const remote2 = mkdtempSync(join(tmpdir(), "rig-bridge-r2-ffonly-"));
+    try {
+      spawnSync("git", ["init", "--bare", "-b", "main", bare], {
+        encoding: "utf8",
+      });
+      writeFileSync(join(dir, "seed.md"), "seed\n");
+      safeCommit({ files: [join(dir, "seed.md")], message: "seed", cwd: dir });
+      spawnSync("git", ["remote", "add", "origin", bare], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      spawnSync("git", ["push", "-u", "origin", "main"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+
+      spawnSync("git", ["clone", "-b", "main", bare, remote2], {
+        encoding: "utf8",
+      });
+      spawnSync("git", ["config", "user.email", "r@x"], { cwd: remote2, encoding: "utf8" });
+      spawnSync("git", ["config", "user.name", "R"], { cwd: remote2, encoding: "utf8" });
+      spawnSync("git", ["config", "commit.gpgsign", "false"], { cwd: remote2, encoding: "utf8" });
+      writeFileSync(join(remote2, "next.md"), "next\n");
+      spawnSync("git", ["add", "next.md"], { cwd: remote2, encoding: "utf8" });
+      spawnSync("git", ["commit", "-m", "next"], { cwd: remote2, encoding: "utf8" });
+      spawnSync("git", ["push", "origin", "main"], { cwd: remote2, encoding: "utf8" });
+
+      // Caller fetches once beforehand.
+      const fetchRes = runGit(["fetch"], dir);
+      expect(fetchRes.status).toBe(0);
+
+      const spy = vi.mocked(childProcess.spawnSync);
+      spy.mockClear();
+      safePull(dir, { skipFetch: true, ffOnly: true, repoRoot: dir });
+      const gitCalls = spy.mock.calls.filter((c) => c[0] === "git");
+      expect(gitCalls).toHaveLength(1);
+      expect((gitCalls[0][1] as string[])).toEqual(["merge", "--ff-only", "@{u}"]);
+      const headLog = runGit(["log", "-1", "--format=%s"], dir);
+      expect(headLog.stdout.trim()).toBe("next");
+    } finally {
+      cleanupTempDir(remote2);
       cleanupTempDir(bare);
     }
   });

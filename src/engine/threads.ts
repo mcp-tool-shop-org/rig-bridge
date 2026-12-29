@@ -22,9 +22,9 @@
 // (`^[a-z0-9][a-z0-9-]*[a-z0-9]$`) to filter out repository plumbing
 // directories such as `.git`, `.bridge`, `node_modules`, and `dist`.
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnvelope } from "./envelope.js";
+import { readEnvelopeHeader } from "./envelope.js";
 import { markerToStatusClass, type StatusClass } from "./status.js";
 
 // Thread-id pattern — must match the schema's pattern from
@@ -73,19 +73,12 @@ function tryReadEnvelope(
     return null;
   }
   if (!st.isFile()) return null;
-  let raw: string;
+  let fm: Record<string, unknown>;
   try {
-    raw = readFileSync(full, "utf8");
+    fm = readEnvelopeHeader(full);
   } catch {
     return null;
   }
-  let env;
-  try {
-    env = parseEnvelope(raw);
-  } catch {
-    return null;
-  }
-  const fm = env.frontmatter;
   const type = typeof fm.type === "string" ? fm.type : "";
   const date = typeof fm.date === "string" ? fm.date : "";
   const from = typeof fm.from === "string" ? fm.from : "";

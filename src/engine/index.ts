@@ -29,7 +29,13 @@
 export { bodyHash, normalizeBody } from "./body-hash.js";
 
 // envelope — frontmatter+body parse/render with the §4.1 contract.
-export { parseEnvelope, renderEnvelope, EnvelopeParseError } from "./envelope.js";
+export {
+  parseEnvelope,
+  parseEnvelopeHeader,
+  readEnvelopeHeader,
+  renderEnvelope,
+  EnvelopeParseError,
+} from "./envelope.js";
 export type { Envelope } from "./envelope.js";
 
 // rig-id — canonical rig-identifier validation + the case-normalize helper

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   mkdirSync,
   mkdtempSync,
@@ -7,10 +7,19 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { safeCommit } from "../engine/git.js";
 import { runInit } from "./init.js";
 import { runSync } from "./sync.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawnSync: vi.fn(actual.spawnSync),
+  };
+});
 
 // B-TST-001 (Stage C wave 1): surface teardown failures and tolerate
 // transient Windows file-locks via maxRetries.
@@ -388,5 +397,47 @@ describe("runSync — --json output (L15)", () => {
     expect(payload.pulled).toBe(true);
     expect(payload.new_envelopes_count).toBe(1);
     expect(payload.divergence_report.new_envelopes[0].path).toBe("thread-1/REQUEST.md");
+  });
+});
+
+describe("runSync — subprocess & remote call budget (08009f29)", () => {
+  it("fast-forward --auto runs <= 7 git subprocesses and contacts remote exactly once", async () => {
+    const threadDir = join(triple.remote2, "thread-perf");
+    mkdirSync(threadDir);
+    const envelopePath = join(threadDir, "REQUEST.md");
+    writeFileSync(
+      envelopePath,
+      "---\nfrom: mac-m5max\nto: windows-5080\ndate: 2026-05-15\nstatus: '▶ open'\ntype: REQUEST\nthread: thread-perf\n---\n\nbody\n",
+    );
+    safeCommit({
+      files: [envelopePath],
+      message: "open thread-perf",
+      cwd: triple.remote2,
+    });
+    spawnSync("git", ["push", "origin", "main"], {
+      cwd: triple.remote2,
+      encoding: "utf8",
+    });
+
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+
+    const r = await runSync({
+      cwd: triple.local,
+      auto: true,
+      stdout: () => {},
+      stderr: () => {},
+    });
+    expect(r.pulled).toBe(true);
+    expect(r.new_envelopes).toBe(1);
+
+    const gitCalls = spy.mock.calls.filter((c) => c[0] === "git");
+    const remoteCalls = gitCalls.filter((c) => {
+      const sub = (c[1] as string[])?.[0];
+      return sub === "fetch" || sub === "pull" || sub === "push";
+    });
+    expect(remoteCalls).toHaveLength(1);
+    expect((remoteCalls[0][1] as string[])[0]).toBe("fetch");
+    expect(gitCalls.length).toBeLessThanOrEqual(7);
   });
 });

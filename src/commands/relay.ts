@@ -57,7 +57,7 @@ import {
   safePush,
 } from "../engine/git.js";
 import { readConfig } from "../engine/config.js";
-import { parseEnvelope, renderEnvelope } from "../engine/envelope.js";
+import { readEnvelopeHeader, renderEnvelope } from "../engine/envelope.js";
 import { validateFrontmatter } from "../engine/schema-validator.js";
 import { bodyHash } from "../engine/body-hash.js";
 import { normalizeRigId, validateRigId } from "../engine/rig-id.js";
@@ -527,24 +527,18 @@ function inferRelayRecipient(
   const counts = new Map<string, number>();
   for (const e of entries) {
     if (!e.endsWith(".md")) continue;
-    let raw: string;
+    let fm: Record<string, unknown>;
     try {
-      raw = readFileSync(join(threadDir, e), "utf8");
-    } catch {
-      continue;
-    }
-    let env;
-    try {
-      env = parseEnvelope(raw);
+      fm = readEnvelopeHeader(join(threadDir, e));
     } catch {
       continue;
     }
     const candidates: unknown[] = [];
-    if (typeof env.frontmatter.from === "string") {
-      candidates.push(env.frontmatter.from);
+    if (typeof fm.from === "string") {
+      candidates.push(fm.from);
     }
-    if (Array.isArray(env.frontmatter.to)) candidates.push(...env.frontmatter.to);
-    else if (typeof env.frontmatter.to === "string") candidates.push(env.frontmatter.to);
+    if (Array.isArray(fm.to)) candidates.push(...fm.to);
+    else if (typeof fm.to === "string") candidates.push(fm.to);
     for (const c of candidates) {
       if (typeof c !== "string") continue;
       const norm = normalizeRigId(c);

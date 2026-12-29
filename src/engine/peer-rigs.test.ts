@@ -406,4 +406,42 @@ describe("findPeerRigs — ordering", () => {
     const result = findPeerRigs(root, "  MAC-M5max  ");
     expect(result).toEqual([{ rig_id: "windows-5080", envelope_count: 1 }]);
   });
+
+  it("handles large bodies (>64 KB) and large frontmatter (>4 KB) via header-only reads", () => {
+    const t = join(root, "thread-large");
+    mkdirSync(t);
+    const bigBody = "payload line with text\n".repeat(3500); // > 64 KB
+    writeEnvelope(
+      t,
+      "REQUEST.md",
+      {
+        from: "mac-m5max",
+        to: "windows-5080",
+        date: "2026-05-15",
+        status: "▶ a",
+        type: "REQUEST",
+        thread: "thread-large",
+      },
+      bigBody,
+    );
+    writeEnvelope(
+      t,
+      "RESPONSE.md",
+      {
+        from: "mac-m5max",
+        to: "mike-relay",
+        date: "2026-05-16",
+        status: "▶ b",
+        type: "RESPONSE",
+        thread: "thread-large",
+        tldr: "y".repeat(6500), // > 4 KB frontmatter
+      },
+      "body\n",
+    );
+    const result = findPeerRigs(root, "mac-m5max");
+    expect(result).toEqual([
+      { rig_id: "mike-relay", envelope_count: 1 },
+      { rig_id: "windows-5080", envelope_count: 1 },
+    ]);
+  });
 });
