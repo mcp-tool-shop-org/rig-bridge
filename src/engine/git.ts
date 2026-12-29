@@ -218,14 +218,35 @@ export function safePush(opts: PushOpts): void {
   }
 }
 
-export function safePull(cwd: string): void {
-  const root = repoRoot(cwd);
-  const fetch = runGit(["fetch"], root);
-  if (fetch.status !== 0) {
-    throw new GitError(`git fetch failed`, fetch.stderr);
+export interface SafePullOpts {
+  /** Skip the leading `git fetch` when the caller has already fetched. */
+  skipFetch?: boolean;
+  /** Fast-forward locally with `git merge --ff-only` instead of rebasing. */
+  ffOnly?: boolean;
+  /** Upstream ref to merge/rebase against (defaults to `@{u}`). */
+  upstream?: string;
+  /** Pre-resolved repo root to avoid a redundant `rev-parse --show-toplevel`. */
+  repoRoot?: string;
+}
+
+export function safePull(cwd: string, opts: SafePullOpts = {}): void {
+  const root = opts.repoRoot ?? repoRoot(cwd);
+  if (!opts.skipFetch) {
+    const fetch = runGit(["fetch"], root);
+    if (fetch.status !== 0) {
+      throw new GitError(`git fetch failed`, fetch.stderr);
+    }
   }
-  const pull = runGit(["pull", "--rebase"], root);
-  if (pull.status !== 0) {
-    throw new GitError(`git pull --rebase failed`, pull.stderr);
+  const upstream = opts.upstream ?? "@{u}";
+  if (opts.ffOnly) {
+    const merge = runGit(["merge", "--ff-only", upstream], root);
+    if (merge.status !== 0) {
+      throw new GitError(`git merge --ff-only ${upstream} failed`, merge.stderr);
+    }
+    return;
+  }
+  const rebase = runGit(["rebase", upstream], root);
+  if (rebase.status !== 0) {
+    throw new GitError(`git rebase ${upstream} failed`, rebase.stderr);
   }
 }

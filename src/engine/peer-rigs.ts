@@ -19,9 +19,9 @@
 // so a Phase-0-era envelope with mixed-case rig-ids does not produce
 // divergent canonical peer counts.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnvelope } from "./envelope.js";
+import { readEnvelopeHeader } from "./envelope.js";
 import { normalizeRigId, validateRigId } from "./rig-id.js";
 
 // Match the thread-id pattern from the schema. Centralizing it here
@@ -53,19 +53,12 @@ function tallyThread(
   for (const e of entries) {
     if (!e.endsWith(".md")) continue;
     const full = join(threadDir, e);
-    let raw: string;
+    let fm: Record<string, unknown>;
     try {
-      raw = readFileSync(full, "utf8");
+      fm = readEnvelopeHeader(full);
     } catch {
       continue;
     }
-    let env;
-    try {
-      env = parseEnvelope(raw);
-    } catch {
-      continue;
-    }
-    const fm = env.frontmatter;
     const candidates: unknown[] = [];
     if (typeof fm.from === "string") candidates.push(fm.from);
     if (typeof fm.to === "string") candidates.push(fm.to);

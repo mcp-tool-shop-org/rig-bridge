@@ -487,4 +487,50 @@ describe("listThreads — frontmatter shapes", () => {
     expect(result).toHaveLength(1);
     expect(result[0].status_class).toBe("active");
   });
+
+  it("handles large bodies (>64 KB) and large frontmatter (>4 KB) via header-only reads", () => {
+    const tLargeBody = join(root, "thread-large-body");
+    mkdirSync(tLargeBody);
+    const bigBody = "line of markdown body content\n".repeat(3000); // ~90 KB
+    writeEnvelope(
+      tLargeBody,
+      "REQUEST.md",
+      {
+        from: "mac-m5max",
+        to: "windows-5080",
+        date: "2026-05-15",
+        status: "▶ open",
+        type: "REQUEST",
+        thread: "thread-large-body",
+      },
+      bigBody,
+    );
+
+    const tLargeFm = join(root, "thread-large-fm");
+    mkdirSync(tLargeFm);
+    const bigNote = "x".repeat(6000); // > 4 KB initial chunk
+    writeEnvelope(
+      tLargeFm,
+      "RESPONSE.md",
+      {
+        from: "windows-5080",
+        to: "mac-m5max",
+        date: "2026-05-16",
+        status: "✅ done",
+        type: "RESPONSE",
+        thread: "thread-large-fm",
+        tldr: bigNote,
+      },
+      "short body\n",
+    );
+
+    const result = listThreads(root);
+    expect(result).toHaveLength(2);
+    const lb = result.find((r) => r.thread_id === "thread-large-body");
+    const lf = result.find((r) => r.thread_id === "thread-large-fm");
+    expect(lb?.latest_envelope.from).toBe("mac-m5max");
+    expect(lb?.latest_envelope.type).toBe("REQUEST");
+    expect(lf?.latest_envelope.from).toBe("windows-5080");
+    expect(lf?.status_class).toBe("completed");
+  });
 });

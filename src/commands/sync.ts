@@ -154,11 +154,13 @@ export async function runSync(args: SyncArgs): Promise<SyncResult> {
   // Case 1: fast-forward eligible (L1 + L2 happy path).
   if (diff.fast_forward_eligible && !diff.diverged) {
     if (args.auto) {
-      // Operator opted in. Perform the pull. The L1 "auto-resolve only
-      // the FF case" rule is honored because gitDiffSinceLastSync only
+      // Operator opted in. gitDiffSinceLastSync already fetched and only
       // flips fast_forward_eligible=true when no path was modified, no
-      // rename happened, and the local side is not also ahead.
-      safePull(root);
+      // rename happened, and the local side is not also ahead. Fast-forward
+      // locally without re-contacting the remote or re-resolving repoRoot.
+      if (newCount > 0) {
+        safePull(root, { skipFetch: true, ffOnly: true, repoRoot: root });
+      }
       const result: SyncResult = {
         pulled: true,
         fast_forward_eligible: true,

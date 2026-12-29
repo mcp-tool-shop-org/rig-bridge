@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   mkdtempSync,
   mkdirSync,
@@ -7,9 +7,18 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { gitDiffSinceLastSync } from "./git-diff.js";
 import { GitError, safeCommit } from "./git.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawnSync: vi.fn(actual.spawnSync),
+  };
+});
 
 function cleanupTempDir(p: string): void {
   try {
@@ -334,5 +343,51 @@ describe("gitDiffSinceLastSync — error paths", () => {
     } finally {
       cleanupTempDir(orphan);
     }
+  });
+});
+
+describe("gitDiffSinceLastSync — subprocess budget (08009f29)", () => {
+  it("runs at most 5 git subprocesses and exactly 1 fetch on remote-ahead diff", () => {
+    const threadDir = join(triple.remote2, "thread-budget");
+    mkdirSync(threadDir);
+    const envelopePath = join(threadDir, "REQUEST.md");
+    writeFileSync(
+      envelopePath,
+      "---\nfrom: mac-m5max\nto: windows-5080\ndate: 2026-05-15\nstatus: '▶ open'\ntype: REQUEST\nthread: thread-budget\n---\n\nbody\n",
+    );
+    safeCommit({
+      files: [envelopePath],
+      message: "open thread-budget",
+      cwd: triple.remote2,
+    });
+    spawnSync("git", ["push", "origin", "main"], {
+      cwd: triple.remote2,
+      encoding: "utf8",
+    });
+
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+
+    const diff = gitDiffSinceLastSync(triple.local, null);
+    expect(diff.fast_forward_eligible).toBe(true);
+    expect(diff.new_envelopes).toHaveLength(1);
+
+    const gitCalls = spy.mock.calls.filter((c) => c[0] === "git");
+    const fetchCalls = gitCalls.filter((c) => (c[1] as string[])?.[0] === "fetch");
+    expect(fetchCalls).toHaveLength(1);
+    expect(gitCalls.length).toBeLessThanOrEqual(5);
+  });
+
+  it("runs at most 3 git subprocesses and exactly 1 fetch when already up to date", () => {
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+
+    const diff = gitDiffSinceLastSync(triple.local, null);
+    expect(diff.fast_forward_eligible).toBe(true);
+
+    const gitCalls = spy.mock.calls.filter((c) => c[0] === "git");
+    const fetchCalls = gitCalls.filter((c) => (c[1] as string[])?.[0] === "fetch");
+    expect(fetchCalls).toHaveLength(1);
+    expect(gitCalls.length).toBeLessThanOrEqual(3);
   });
 });

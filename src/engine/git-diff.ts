@@ -59,6 +59,32 @@ export interface SyncDiff {
 // Accept the parameter today so adding behavior later is non-breaking.
 // The leading underscore prefix tells the TS noUnusedParameters check
 // "intentionally unused" without resorting to ts-ignore.
+interface BranchStatusHeader {
+  oid: string;
+  head: string;
+  upstream: string;
+}
+
+// Parse `# branch.oid`, `# branch.head`, and `# branch.upstream` from
+// `git status --porcelain=v2 --branch --untracked-files=no`.
+function parseBranchStatus(stdout: string): BranchStatusHeader {
+  let oid = "";
+  let head = "";
+  let upstream = "";
+  for (const rawLine of stdout.split("\n")) {
+    const line = rawLine.replace(/\r$/, "");
+    if (!line.startsWith("# ")) break;
+    if (line.startsWith("# branch.oid ")) {
+      oid = line.slice("# branch.oid ".length).trim();
+    } else if (line.startsWith("# branch.head ")) {
+      head = line.slice("# branch.head ".length).trim();
+    } else if (line.startsWith("# branch.upstream ")) {
+      upstream = line.slice("# branch.upstream ".length).trim();
+    }
+  }
+  return { oid, head, upstream };
+}
+
 export function gitDiffSinceLastSync(
   bridgeRoot: string,
   _lastKnownSha: string | null,
@@ -75,13 +101,18 @@ export function gitDiffSinceLastSync(
     local_head: "",
   };
 
-  // Resolve the current branch first; we need its upstream to compare.
-  const branch = runGit(["rev-parse", "--abbrev-ref", "HEAD"], bridgeRoot);
-  if (branch.status !== 0) {
-    throw new GitError(`git rev-parse HEAD failed`, branch.stderr);
+  // Resolve current branch, upstream ref, and local HEAD SHA in a single
+  // subprocess (replaces 3 separate `rev-parse` calls).
+  const statusRes = runGit(
+    ["status", "--porcelain=v2", "--branch", "--untracked-files=no"],
+    bridgeRoot,
+  );
+  if (statusRes.status !== 0) {
+    throw new GitError(`git status failed`, statusRes.stderr);
   }
-  const branchName = branch.stdout.trim();
-  if (!branchName || branchName === "HEAD") {
+  const header = parseBranchStatus(statusRes.stdout);
+  const branchName = header.head;
+  if (!branchName || branchName === "(detached)" || branchName === "HEAD") {
     throw new GitError(
       `cannot diff: detached HEAD (no current branch). Check out a branch first.`,
     );
@@ -89,35 +120,30 @@ export function gitDiffSinceLastSync(
 
   // Upstream ref — typically `origin/main`. If no upstream is configured
   // the operator cannot pull; surface a clean error.
-  const upstream = runGit(
-    ["rev-parse", "--abbrev-ref", `${branchName}@{upstream}`],
-    bridgeRoot,
-  );
-  if (upstream.status !== 0) {
+  const upstreamRef = header.upstream;
+  if (!upstreamRef) {
     throw new GitError(
       `branch "${branchName}" has no upstream configured. ` +
         `Set one with: git push --set-upstream origin ${branchName}`,
-      upstream.stderr,
     );
   }
-  const upstreamRef = upstream.stdout.trim();
 
-  // Fetch — refresh the remote tracking refs but do NOT pull.
+  // Fetch — refresh the remote tracking refs (single remote round-trip).
   const fetch = runGit(["fetch"], bridgeRoot);
   if (fetch.status !== 0) {
     throw new GitError(`git fetch failed`, fetch.stderr);
   }
 
-  // Resolve local + remote heads.
-  const localHead = runGit(["rev-parse", "HEAD"], bridgeRoot);
-  if (localHead.status !== 0) {
+  if (!header.oid || header.oid === "(initial)") {
     return empty;
   }
+  const localSha = header.oid;
+
+  // Resolve remote head after fetch.
   const remoteHead = runGit(["rev-parse", upstreamRef], bridgeRoot);
   if (remoteHead.status !== 0) {
-    return { ...empty, local_head: localHead.stdout.trim() };
+    return { ...empty, local_head: localSha };
   }
-  const localSha = localHead.stdout.trim();
   const remoteSha = remoteHead.stdout.trim();
 
   // If they're equal, nothing to do — fast-forward-eligible only in the
@@ -133,24 +159,19 @@ export function gitDiffSinceLastSync(
     };
   }
 
-  // local..remote — commits the remote has that local does not.
-  const ahead = runGit(
-    ["rev-list", "--count", `HEAD..${upstreamRef}`],
+  // Compute both ahead/behind counts in a single symmetric-difference call.
+  // With `HEAD...<upstreamRef>`, left is local-only (localAhead) and right
+  // is remote-only (remoteAhead).
+  const counts = runGit(
+    ["rev-list", "--left-right", "--count", `HEAD...${upstreamRef}`],
     bridgeRoot,
   );
-  // remote..local — commits local has that remote does not.
-  const behind = runGit(
-    ["rev-list", "--count", `${upstreamRef}..HEAD`],
-    bridgeRoot,
-  );
-  if (ahead.status !== 0 || behind.status !== 0) {
-    throw new GitError(
-      `git rev-list failed`,
-      ahead.stderr || behind.stderr,
-    );
+  if (counts.status !== 0) {
+    throw new GitError(`git rev-list failed`, counts.stderr);
   }
-  const remoteAhead = Number(ahead.stdout.trim()) || 0;
-  const localAhead = Number(behind.stdout.trim()) || 0;
+  const countParts = counts.stdout.trim().split(/\s+/);
+  const localAhead = Number(countParts[0]) || 0;
+  const remoteAhead = Number(countParts[1]) || 0;
 
   // Both sides have unique commits → diverged. Not FF-eligible.
   // (We still collect the new/changed files so the caller can show
@@ -172,83 +193,59 @@ export function gitDiffSinceLastSync(
     };
   }
 
-  // Collect changed paths between HEAD and upstream. We split into:
-  //   * A (added) — strictly-new files
-  //   * everything else (M/R/T/C/D) — flag as changed_envelopes with
-  //     a reason; this is the L2 append-only enforcement.
-  // We deliberately run two `git diff --name-only --diff-filter=...`
-  // invocations so the kinds are surfaced as separate lists.
-  const added = runGit(
-    [
-      "diff",
-      "--name-only",
-      "--diff-filter=A",
-      `HEAD..${upstreamRef}`,
-    ],
+  // Collect all changed paths between HEAD and upstream in a single
+  // `git diff --name-status` call, then partition `A` (strictly-new files)
+  // vs `M/R/T/C/D` (L2 append-only violations) in memory.
+  const diffRes = runGit(
+    ["diff", "--name-status", `HEAD..${upstreamRef}`],
     bridgeRoot,
   );
-  if (added.status !== 0) {
-    throw new GitError(`git diff (added) failed`, added.stderr);
-  }
-  const changed = runGit(
-    [
-      "diff",
-      "--name-status",
-      "--diff-filter=MRTCD",
-      `HEAD..${upstreamRef}`,
-    ],
-    bridgeRoot,
-  );
-  if (changed.status !== 0) {
-    throw new GitError(`git diff (changed) failed`, changed.stderr);
+  if (diffRes.status !== 0) {
+    throw new GitError(`git diff failed`, diffRes.stderr);
   }
 
   const newEnvelopes: NewEnvelope[] = [];
   const changedEnvelopes: ChangedEnvelope[] = [];
 
-  // Parse the `A`-filter output — one path per line.
-  for (const rawLine of added.stdout.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    // Normalize path separators to forward-slash for cross-platform
-    // consistency (git always emits forward slashes — but we make the
-    // post-processing rule explicit so downstream comparisons against
-    // `node:path.join` outputs work on Windows too).
-    const norm = line.replace(/\\/g, "/");
-    const segments = norm.split("/");
-    const threadCandidate = segments[0];
-    const isUnderThread =
-      segments.length >= 2 &&
-      THREAD_ID_PATTERN.test(threadCandidate) &&
-      norm.endsWith(".md");
-    if (isUnderThread) {
-      newEnvelopes.push({
-        path: norm,
-        thread_id: threadCandidate,
-        sha: remoteSha,
-      });
-    } else {
-      // A new file that is NOT inside a thread directory — for example,
-      // a top-level README change, a CI file edit, a docs change. The
-      // caller can still surface these; we mark them as "changed" with
-      // a clear reason so they show up in the diverged-bucket.
-      changedEnvelopes.push({
-        path: norm,
-        reason: "new file outside a known thread directory",
-      });
-    }
-  }
-
-  // Parse the M/R/T/C/D output — each line is "<status>\t<path>" (or
-  // "<status>\t<old>\t<new>" for renames). We collapse to a single
-  // path + a reason string for the caller.
-  for (const rawLine of changed.stdout.split("\n")) {
+  for (const rawLine of diffRes.stdout.split("\n")) {
     const line = rawLine.replace(/[\r\n]+$/, "");
     if (!line) continue;
     // git --name-status uses TAB as the column separator.
     const parts = line.split("\t");
     if (parts.length < 2) continue;
     const status = parts[0];
+
+    if (status === "A") {
+      // Normalize path separators to forward-slash for cross-platform
+      // consistency (git always emits forward slashes — but we make the
+      // post-processing rule explicit so downstream comparisons against
+      // `node:path.join` outputs work on Windows too).
+      const norm = parts[1].replace(/\\/g, "/");
+      const segments = norm.split("/");
+      const threadCandidate = segments[0];
+      const isUnderThread =
+        segments.length >= 2 &&
+        THREAD_ID_PATTERN.test(threadCandidate) &&
+        norm.endsWith(".md");
+      if (isUnderThread) {
+        newEnvelopes.push({
+          path: norm,
+          thread_id: threadCandidate,
+          sha: remoteSha,
+        });
+      } else {
+        // A new file that is NOT inside a thread directory — for example,
+        // a top-level README change, a CI file edit, a docs change. The
+        // caller can still surface these; we mark them as "changed" with
+        // a clear reason so they show up in the diverged-bucket.
+        changedEnvelopes.push({
+          path: norm,
+          reason: "new file outside a known thread directory",
+        });
+      }
+      continue;
+    }
+
     const path = (parts[2] ?? parts[1]).replace(/\\/g, "/");
     let reason = `unknown change (${status})`;
     if (status.startsWith("M")) reason = "modified in place (append-only rule violated)";
