@@ -7,8 +7,8 @@
 //   * L15 — `--json` opt-in; schema_version "1.0".
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { runInit } from "./init.js";
@@ -63,6 +63,80 @@ describe("runThread — error paths", () => {
         stderr: () => {},
       }),
     ).rejects.toThrow(/not found/);
+  });
+
+  it("rejects path traversal, absolute paths, invalid slugs, and external symlinks", async () => {
+    const extRoot = mkdtempSync(join(tmpdir(), "rig-bridge-canary-"));
+    const canaryDir = join(extRoot, "canary");
+    mkdirSync(canaryDir, { recursive: true });
+    writeFileSync(
+      join(canaryDir, "REQUEST.md"),
+      [
+        "---",
+        "from: mac-m5max",
+        "to: windows-5080",
+        "date: 2026-05-15",
+        "status: ▶ secret",
+        "type: REQUEST",
+        "thread: canary",
+        "---",
+        "CANARY-SECRET-DO-NOT-READ",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const out: string[] = [];
+    const capture = (s: string) => out.push(s);
+    try {
+      const relPosix = `../${basename(extRoot)}/canary`;
+      const relWin = `..\\${basename(extRoot)}\\canary`;
+      for (const badId of [
+        relPosix,
+        relWin,
+        "../canary",
+        "..\\..\\canary",
+        canaryDir,
+        "valid/../canary",
+        "Bad_Slug",
+      ]) {
+        await expect(
+          runThread({
+            cwd: dir,
+            threadId: badId,
+            stdout: capture,
+            stderr: () => {},
+          }),
+        ).rejects.toThrow(/kebab-case|slug|escapes|outside/);
+      }
+
+      // Symlink/junction escape: valid kebab-case name pointing outside repo root.
+      const linkPath = join(dir, "evil-link");
+      let linked = false;
+      try {
+        symlinkSync(
+          canaryDir,
+          linkPath,
+          process.platform === "win32" ? "junction" : "dir",
+        );
+        linked = true;
+      } catch {
+        // Environment may disallow symlinks/junctions.
+      }
+      if (linked) {
+        await expect(
+          runThread({
+            cwd: dir,
+            threadId: "evil-link",
+            stdout: capture,
+            stderr: () => {},
+          }),
+        ).rejects.toThrow(/outside|escapes/);
+      }
+
+      expect(out.join("")).not.toContain("CANARY-SECRET-DO-NOT-READ");
+    } finally {
+      cleanupTempDir(extRoot);
+    }
   });
 });
 

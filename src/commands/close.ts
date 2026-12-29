@@ -151,6 +151,7 @@ export function runClose(args: CloseArgs): CloseResult {
       files: [filePath],
       message: `RESOLUTION: ${args.threadId} ${closeStatus}`,
       cwd: root,
+      repoRoot: root,
       stderr,
     });
   } catch (e) {
@@ -173,7 +174,7 @@ export function runClose(args: CloseArgs): CloseResult {
     // message to stderr before re-throwing the original error so callers
     // and tests still see the actual failure.
     try {
-      safePush({ cwd: root });
+      safePush({ cwd: root, repoRoot: root });
     } catch (e) {
       stderr(
         `rig-bridge: commit landed locally but push failed.\n` +

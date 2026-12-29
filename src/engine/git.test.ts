@@ -159,6 +159,28 @@ describe("safeCommit", () => {
     expect(captured.join("")).toMatch(/>25 MB/);
   });
 
+  it("skips rev-parse --show-toplevel when repoRoot is pre-resolved", () => {
+    const f = join(dir, "pre.md");
+    writeFileSync(f, "pre\n");
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+    const r = safeCommit({
+      files: [f],
+      message: "pre-resolved root",
+      cwd: dir,
+      repoRoot: dir,
+    });
+    expect(r.commitSha).toMatch(/^[0-9a-f]{40}$/);
+    const revParseToplevelCalls = spy.mock.calls.filter(
+      (c) =>
+        c[0] === "git" &&
+        Array.isArray(c[1]) &&
+        c[1][0] === "rev-parse" &&
+        c[1][1] === "--show-toplevel",
+    );
+    expect(revParseToplevelCalls).toHaveLength(0);
+  });
+
   it("refuses paths outside the repo root", () => {
     const outside = mkdtempSync(join(tmpdir(), "rig-bridge-outside-"));
     try {

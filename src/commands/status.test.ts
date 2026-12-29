@@ -6,7 +6,7 @@
 //   * L14 — stdout = data; stderr = narrative.
 //   * L15 — `--json` opt-in; schema_version "1.0" present.
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   mkdtempSync,
   rmSync,
@@ -14,12 +14,21 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { runInit } from "./init.js";
 import { runNew } from "./new.js";
 import { runSend } from "./send.js";
 import { runClose } from "./close.js";
 import { runStatus } from "./status.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawnSync: vi.fn(actual.spawnSync),
+  };
+});
 
 let dir: string;
 
@@ -262,7 +271,43 @@ describe("runStatus — populated bridge", () => {
 });
 
 describe("runStatus — dirty + color discipline", () => {
-  it("detects dirty files via git status --porcelain", async () => {
+  it("uses combined porcelain=v2 status and skips git log when no upstream or up-to-date", async () => {
+    const bare = mkdtempSync(join(tmpdir(), "rig-bridge-status-bare-"));
+    try {
+      spawnSync("git", ["init", "--bare", "-b", "main", bare], { encoding: "utf8" });
+      newThread("st-thread");
+      sendHandoff("st-thread", "body\n");
+
+      const spy = vi.mocked(childProcess.spawnSync);
+      spy.mockClear();
+      await runStatus({ cwd: dir, stdout: () => {}, stderr: () => {} });
+      const noUpstreamCalls = spy.mock.calls.filter((c) => c[0] === "git");
+      expect(noUpstreamCalls).toHaveLength(2);
+      expect(noUpstreamCalls[1][1]).toEqual(["status", "--porcelain=v2", "--branch"]);
+
+      // Wire upstream and push — still 2 calls when ahead=0.
+      spawnSync("git", ["remote", "add", "origin", bare], { cwd: dir, encoding: "utf8" });
+      spawnSync("git", ["push", "-u", "origin", "main"], { cwd: dir, encoding: "utf8" });
+
+      spy.mockClear();
+      const upToDate = await runStatus({ cwd: dir, stdout: () => {}, stderr: () => {} });
+      expect(upToDate.unpushed_commits).toEqual([]);
+      expect(spy.mock.calls.filter((c) => c[0] === "git")).toHaveLength(2);
+
+      // Make one local unpushed commit — exactly 3 calls (rev-parse, status v2, log).
+      sendHandoff("st-thread", "second body\n");
+      spy.mockClear();
+      const ahead = await runStatus({ cwd: dir, stdout: () => {}, stderr: () => {} });
+      expect(ahead.unpushed_commits).toHaveLength(1);
+      const aheadCalls = spy.mock.calls.filter((c) => c[0] === "git");
+      expect(aheadCalls).toHaveLength(3);
+      expect((aheadCalls[2][1] as string[])[0]).toBe("log");
+    } finally {
+      cleanupTempDir(bare);
+    }
+  });
+
+  it("detects dirty files via git status --porcelain=v2", async () => {
     newThread("ddt-thread");
     sendHandoff("ddt-thread", "clean body\n");
     // Now make the working tree dirty by writing an unrelated untracked file.

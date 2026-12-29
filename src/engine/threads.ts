@@ -22,7 +22,7 @@
 // (`^[a-z0-9][a-z0-9-]*[a-z0-9]$`) to filter out repository plumbing
 // directories such as `.git`, `.bridge`, `node_modules`, and `dist`.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readEnvelopeHeader } from "./envelope.js";
 import { markerToStatusClass, type StatusClass } from "./status.js";
@@ -55,65 +55,151 @@ export interface ThreadSummary {
 // thread directory doesn't tank the whole listing. The caller dedupes
 // nulls. This is deliberately tolerant — Phase 7's `status` is meant
 // to glance, not validate the corpus.
-interface RawEnvelopeRead {
-  ref: EnvelopeRef;
+// Canonical envelope filenames produced by `rig-bridge new`, `send`, `close`,
+// and `relay` (envelope-spec §2.3). Used on discarded historical files during
+// metadata scans so we avoid opening/reading hundreds of NTFS files just to
+// count them; non-canonical `.md` files (e.g. `BROKEN.md`, `notes.md`) and
+// every thread's latest candidate are still read and validated.
+const CANONICAL_ENVELOPE_RE =
+  /^(?:REQUEST|HANDOFF|RESPONSE|ACK|RESOLUTION|STATE|RESULT|RECOVERY|VERIFY|DECISIONS)(?:-\d+)?\.md$|^RELAY-[0-9A-Z]+\.md$/;
+const MIN_ENVELOPE_BYTES = 8;
+
+interface EnvelopeCandidate {
+  filename: string;
+  full: string;
   mtime: Date;
-  status: string | null;
+  mtimeMs: number;
+  size: number;
 }
 
-function tryReadEnvelope(
-  threadDir: string,
+const FENCE_BYTES = Buffer.from("---", "ascii");
+const HEADER_PROBE_SIZE = 4096;
+
+// Lightweight frontmatter-fence check for historical (non-latest) envelopes
+// that only need to be counted toward `envelope_count`. Reuses a single read
+// buffer and avoids invoking the full YAML parser on discarded envelopes.
+function hasEnvelopeFrontmatter(
+  filePath: string,
+  probeBuf: Buffer,
+): boolean {
+  let fd: number;
+  try {
+    fd = openSync(filePath, "r");
+  } catch {
+    return false;
+  }
+  try {
+    let bytesRead = 0;
+    let buf = probeBuf;
+    let offset = 0;
+    while (true) {
+      const n = readSync(fd, buf, offset, buf.length - offset, null);
+      bytesRead += n;
+      offset = bytesRead;
+
+      let start = 0;
+      // Skip optional leading UTF-8 BOM(s) (0xEF 0xBB 0xBF).
+      while (
+        start + 2 < bytesRead &&
+        buf[start] === 0xef &&
+        buf[start + 1] === 0xbb &&
+        buf[start + 2] === 0xbf
+      ) {
+        start += 3;
+      }
+
+      if (bytesRead - start < 4) {
+        if (n === 0) return false;
+        continue;
+      }
+
+      if (
+        buf[start] !== FENCE_BYTES[0] ||
+        buf[start + 1] !== FENCE_BYTES[1] ||
+        buf[start + 2] !== FENCE_BYTES[2]
+      ) {
+        return false;
+      }
+
+      let afterOpen = start + 3;
+      if (buf[afterOpen] === 0x0d /* \r */) {
+        if (afterOpen + 1 < bytesRead && buf[afterOpen + 1] === 0x0a /* \n */) {
+          afterOpen += 2;
+        } else {
+          afterOpen += 1;
+        }
+      } else if (buf[afterOpen] === 0x0a /* \n */) {
+        afterOpen += 1;
+      } else {
+        return false;
+      }
+
+      // Search for a closing `---` line after at least one non-empty line.
+      let lineStart = afterOpen;
+      let sawContent = false;
+      while (lineStart < bytesRead) {
+        let lineEnd = lineStart;
+        while (
+          lineEnd < bytesRead &&
+          buf[lineEnd] !== 0x0a &&
+          buf[lineEnd] !== 0x0d
+        ) {
+          lineEnd++;
+        }
+        const terminated = lineEnd < bytesRead;
+        if (!terminated && n > 0) {
+          break;
+        }
+        if (
+          lineEnd - lineStart === 3 &&
+          buf[lineStart] === FENCE_BYTES[0] &&
+          buf[lineStart + 1] === FENCE_BYTES[1] &&
+          buf[lineStart + 2] === FENCE_BYTES[2]
+        ) {
+          return sawContent;
+        }
+        if (lineEnd > lineStart) {
+          sawContent = true;
+        }
+        if (!terminated) return false;
+        if (
+          buf[lineEnd] === 0x0d &&
+          lineEnd + 1 < bytesRead &&
+          buf[lineEnd + 1] === 0x0a
+        ) {
+          lineStart = lineEnd + 2;
+        } else {
+          lineStart = lineEnd + 1;
+        }
+      }
+
+      if (n === 0) return false;
+      if (offset === buf.length) {
+        // Rare >4KB frontmatter on a historical envelope — grow locally.
+        const grown = Buffer.allocUnsafe(buf.length * 2);
+        buf.copy(grown, 0, 0, bytesRead);
+        buf = grown;
+      }
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function parseEnvelopeRef(
   filename: string,
-): RawEnvelopeRead | null {
-  const full = join(threadDir, filename);
-  let st;
-  try {
-    st = statSync(full);
-  } catch {
-    return null;
-  }
-  if (!st.isFile()) return null;
-  let fm: Record<string, unknown>;
-  try {
-    fm = readEnvelopeHeader(full);
-  } catch {
-    return null;
-  }
+  fm: Record<string, unknown>,
+): { ref: EnvelopeRef; status: string | null } {
   const type = typeof fm.type === "string" ? fm.type : "";
   const date = typeof fm.date === "string" ? fm.date : "";
   const from = typeof fm.from === "string" ? fm.from : "";
   let to: string | string[] = "";
   if (typeof fm.to === "string") to = fm.to;
   else if (Array.isArray(fm.to)) {
-    const strs = fm.to.filter((x): x is string => typeof x === "string");
-    to = strs;
+    to = fm.to.filter((x): x is string => typeof x === "string");
   }
   const status = typeof fm.status === "string" ? fm.status : null;
-  return {
-    ref: { filename, type, date, from, to },
-    mtime: st.mtime,
-    status,
-  };
-}
-
-// Pick the most-recent envelope from a list. Prefer mtime — per the
-// helper's contract ("mtime is more reliable for git-cloned files,"
-// dispatch line) — and break ties on filename for determinism. Returns
-// null when the input is empty.
-function pickLatest(reads: RawEnvelopeRead[]): RawEnvelopeRead | null {
-  if (reads.length === 0) return null;
-  let best = reads[0];
-  for (let i = 1; i < reads.length; i++) {
-    const r = reads[i];
-    if (r.mtime > best.mtime) {
-      best = r;
-    } else if (r.mtime.getTime() === best.mtime.getTime()) {
-      // Stable tiebreaker — lexicographic on filename so two envelopes
-      // written the same millisecond produce a deterministic latest.
-      if (r.ref.filename > best.ref.filename) best = r;
-    }
-  }
-  return best;
+  return { ref: { filename, type, date, from, to }, status };
 }
 
 // Default fallback when the latest envelope's status marker is not one
@@ -136,6 +222,7 @@ export function listThreads(bridgeRoot: string): ThreadSummary[] {
   }
 
   const summaries: ThreadSummary[] = [];
+  const probeBuf = Buffer.allocUnsafe(HEADER_PROBE_SIZE);
 
   for (const entry of entries) {
     // Skip dotfiles/dotdirs — `.git`, `.bridge`, anything hidden.
@@ -164,26 +251,76 @@ export function listThreads(bridgeRoot: string): ThreadSummary[] {
     } catch {
       continue;
     }
-    // Restrict to .md files — schema-bound envelopes. Other files
-    // (README scratchpads, etc.) are not envelopes and don't count
-    // toward envelope_count.
-    const mdFiles = files.filter((f) => f.endsWith(".md"));
 
-    const reads: RawEnvelopeRead[] = [];
-    for (const f of mdFiles) {
-      const r = tryReadEnvelope(threadDir, f);
-      if (r) reads.push(r);
+    // Collect metadata only for .md files, tracking RESOLUTION.md presence
+    // without an extra existsSync syscall.
+    let isClosed = false;
+    const candidates: EnvelopeCandidate[] = [];
+    for (const f of files) {
+      if (f === "RESOLUTION.md") isClosed = true;
+      if (!f.endsWith(".md")) continue;
+      const full = join(threadDir, f);
+      let fst;
+      try {
+        fst = statSync(full);
+      } catch {
+        continue;
+      }
+      if (!fst.isFile()) continue;
+      candidates.push({
+        filename: f,
+        full,
+        mtime: fst.mtime,
+        mtimeMs: fst.mtime.getTime(),
+        size: fst.size,
+      });
     }
-    if (reads.length === 0) continue; // not really a thread, no parseable envelopes
+    if (candidates.length === 0) continue;
 
-    const isClosed = existsSync(join(threadDir, "RESOLUTION.md"));
-    const latest = pickLatest(reads);
-    if (!latest) continue;
+    // Sort candidates newest-first (mtime desc, filename desc tiebreak) BEFORE
+    // reading any file contents, so full YAML frontmatter parsing runs ONLY on
+    // the winning latest envelope (falling back only if it fails to parse).
+    candidates.sort((a, b) => {
+      if (a.mtimeMs !== b.mtimeMs) return b.mtimeMs - a.mtimeMs;
+      return a.filename > b.filename ? -1 : a.filename < b.filename ? 1 : 0;
+    });
+
+    let latestCandidate: EnvelopeCandidate | null = null;
+    let latestParsed: { ref: EnvelopeRef; status: string | null } | null = null;
+    let winnerIndex = -1;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      try {
+        const fm = readEnvelopeHeader(c.full);
+        latestCandidate = c;
+        latestParsed = parseEnvelopeRef(c.filename, fm);
+        winnerIndex = i;
+        break;
+      } catch {
+        // Corrupt or non-envelope .md file — try the next candidate.
+      }
+    }
+    if (!latestCandidate || !latestParsed) continue;
+
+    // Count remaining historical envelopes without opening canonical files
+    // (avoiding N× NTFS open/read/close syscalls + YAML parses). Non-canonical
+    // `.md` files still go through the lightweight frontmatter-fence probe.
+    let envelopeCount = 1;
+    for (let i = winnerIndex + 1; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (c.size < MIN_ENVELOPE_BYTES) continue;
+      if (
+        CANONICAL_ENVELOPE_RE.test(c.filename) ||
+        hasEnvelopeFrontmatter(c.full, probeBuf)
+      ) {
+        envelopeCount++;
+      }
+    }
 
     let statusClass: StatusClass = FALLBACK_STATUS_CLASS;
-    if (latest.status) {
+    if (latestParsed.status) {
       try {
-        statusClass = markerToStatusClass(latest.status);
+        statusClass = markerToStatusClass(latestParsed.status);
       } catch {
         // Unknown marker — keep fallback. status's
         // UnrecognizedMarkerError is the gate for write paths; here
@@ -193,11 +330,11 @@ export function listThreads(bridgeRoot: string): ThreadSummary[] {
 
     summaries.push({
       thread_id: entry,
-      envelope_count: reads.length,
+      envelope_count: envelopeCount,
       is_closed: isClosed,
-      latest_envelope: latest.ref,
+      latest_envelope: latestParsed.ref,
       status_class: statusClass,
-      last_modified: latest.mtime,
+      last_modified: latestCandidate.mtime,
     });
   }
 
