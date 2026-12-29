@@ -15,11 +15,48 @@
 // mutates the working tree.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { repoRoot } from "../engine/git.js";
 import { parseEnvelope } from "../engine/envelope.js";
 import type { ParsedEnvelope } from "../engine/validate-file.js";
+
+// envelope-spec §2.1: thread-id is a kebab-case slug. Allow single-char
+// thread ids (e.g. 'a') as a boundary case — matches runNew().
+const THREAD_ID_PATTERN = /^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$/;
+
+function isStrictlyInside(parentReal: string, candidateReal: string): boolean {
+  const rel = relative(parentReal, candidateReal);
+  return rel.length > 0 && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+function resolveContainedThreadDir(root: string, threadId: string): string {
+  if (!THREAD_ID_PATTERN.test(threadId)) {
+    throw new Error(
+      `thread-id "${threadId}" is not a valid kebab-case slug ` +
+        `(envelope-spec §2.1)`,
+    );
+  }
+  const rootReal = realpathSync(root);
+  const candidate = resolve(rootReal, threadId);
+  if (!isStrictlyInside(rootReal, candidate)) {
+    throw new Error(
+      `thread "${threadId}" escapes bridge root ${root}`,
+    );
+  }
+  if (!existsSync(candidate) || !statSync(candidate).isDirectory()) {
+    throw new Error(
+      `thread "${threadId}" not found in bridge root ${root}`,
+    );
+  }
+  const threadDirReal = realpathSync(candidate);
+  if (!isStrictlyInside(rootReal, threadDirReal)) {
+    throw new Error(
+      `thread "${threadId}" resolves outside bridge root ${root}`,
+    );
+  }
+  return threadDirReal;
+}
 
 export interface ThreadArgs {
   cwd: string;
@@ -130,9 +167,16 @@ function readThreadEnvelopes(threadDir: string): EnvelopeFile[] {
       continue;
     }
     if (!st.isFile()) continue;
+    let realFull: string;
+    try {
+      realFull = realpathSync(full);
+    } catch {
+      continue;
+    }
+    if (!isStrictlyInside(threadDir, realFull)) continue;
     let raw: string;
     try {
-      raw = readFileSync(full, "utf8");
+      raw = readFileSync(realFull, "utf8");
     } catch {
       continue;
     }
@@ -231,12 +275,7 @@ export async function runThread(args: ThreadArgs): Promise<ThreadResult> {
   const stderr = args.stderr ?? ((s: string) => process.stderr.write(s));
 
   const root = repoRoot(args.cwd);
-  const threadDir = join(root, args.threadId);
-  if (!existsSync(threadDir) || !statSync(threadDir).isDirectory()) {
-    throw new Error(
-      `thread "${args.threadId}" not found in bridge root ${root}`,
-    );
-  }
+  const threadDir = resolveContainedThreadDir(root, args.threadId);
 
   const envelopes = readThreadEnvelopes(threadDir);
 
@@ -306,4 +345,5 @@ export const _internal = {
   shouldPage,
   colorForType,
   renderBlock,
+  resolveContainedThreadDir,
 };

@@ -154,15 +154,35 @@ function generateNonce(): string {
   return `${tsPart}-${rnd}`;
 }
 
-// Read an operator git config value via the local repo's git config.
-// Returns the trimmed value, or null if unset. Throws GitError only on
-// catastrophic spawn failure — a missing config key returns status=1
-// with empty stdout, which we surface as `null`.
-function readGitConfigValue(root: string, key: string): string | null {
-  const r = runGit(["config", "--get", key], root);
-  if (r.status !== 0) return null;
-  const v = r.stdout.trim();
-  return v.length > 0 ? v : null;
+// Read multiple operator git config values in a single `git config --get-regexp`
+// invocation. Matches case-insensitively and applies last-value-wins semantics
+// (matching `git config --get`). Exit code 1 means zero matches (all null).
+function readRelayGitConfig(root: string): {
+  userName: string | null;
+  userEmail: string | null;
+  signingKey: string | null;
+} {
+  const r = runGit(
+    ["config", "--get-regexp", "^(user\\.name|user\\.email|user\\.signingkey)$"],
+    root,
+  );
+  const out = {
+    userName: null as string | null,
+    userEmail: null as string | null,
+    signingKey: null as string | null,
+  };
+  if (r.status !== 0) return out;
+  for (const line of r.stdout.split(/\r?\n/)) {
+    const sp = line.indexOf(" ");
+    if (sp <= 0) continue;
+    const key = line.slice(0, sp).toLowerCase();
+    const val = line.slice(sp + 1).trim();
+    const normalized = val.length > 0 ? val : null;
+    if (key === "user.name") out.userName = normalized;
+    else if (key === "user.email") out.userEmail = normalized;
+    else if (key === "user.signingkey") out.signingKey = normalized;
+  }
+  return out;
 }
 
 // Choose a relay filename of the form RELAY-<nonce-prefix>.md. We use
@@ -206,11 +226,11 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
     );
   }
 
-  // 4. L6 — read operator git config. Both user.name AND user.email are
-  // required so the commit author cryptographically attests the relay
-  // to the human operator (not the bridge-default).
-  const gitName = readGitConfigValue(root, "user.name");
-  const gitEmail = readGitConfigValue(root, "user.email");
+  // 4. L6 — read operator git config (user.name, user.email) and
+  // 5. L9 — detect signing key (user.signingkey) in a single git subprocess.
+  const gitCfg = readRelayGitConfig(root);
+  const gitName = gitCfg.userName;
+  const gitEmail = gitCfg.userEmail;
   if (!gitName || !gitEmail) {
     throw new Error(
       `rig-bridge relay: git user.name and user.email must be set. ` +
@@ -219,12 +239,9 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
     );
   }
 
-  // 5. L9 — detect signing key. No soft-fail. The signature is the
-  // cryptographic attestation per the research grounding (Sigstore
-  // 2024, DIDComm v2.1, Apple iMessage Contact Key Verification 2023).
   // gpg.format (openpgp / ssh / x509) is optional — we capture the
   // signingkey value as the attested_by id regardless of format.
-  const signingKey = readGitConfigValue(root, "user.signingkey");
+  const signingKey = gitCfg.signingKey;
   if (!signingKey) {
     throw new Error(
       `rig-bridge relay: a git signing key is required (user.signingkey). ` +
@@ -445,7 +462,7 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
   // 14. Push, with the F-CMD-010 recovery surface.
   if (!args.noPush) {
     try {
-      safePush({ cwd: root });
+      safePush({ cwd: root, repoRoot: root });
     } catch (e) {
       stderr(
         `rig-bridge: relay committed locally but push failed.\n` +

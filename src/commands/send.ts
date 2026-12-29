@@ -229,6 +229,7 @@ export function runSend(args: SendArgs): SendResult {
       files: [filePath],
       message: commitMsg,
       cwd: root,
+      repoRoot: root,
       stderr,
     });
   } catch (e) {
@@ -251,7 +252,7 @@ export function runSend(args: SendArgs): SendResult {
     // message to stderr before re-throwing the original error so callers
     // and tests still see the actual failure.
     try {
-      safePush({ cwd: root });
+      safePush({ cwd: root, repoRoot: root });
     } catch (e) {
       stderr(
         `rig-bridge: commit landed locally but push failed.\n` +

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   mkdtempSync,
   mkdirSync,
@@ -8,7 +8,16 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as yaml from "yaml";
 import { listThreads } from "./threads.js";
+
+vi.mock("yaml", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("yaml")>();
+  return {
+    ...actual,
+    parse: vi.fn(actual.parse),
+  };
+});
 
 // Mirror the surface-teardown discipline established for the engine
 // suite (B-TST-001).
@@ -532,5 +541,40 @@ describe("listThreads — frontmatter shapes", () => {
     expect(lb?.latest_envelope.type).toBe("REQUEST");
     expect(lf?.latest_envelope.from).toBe("windows-5080");
     expect(lf?.status_class).toBe("completed");
+  });
+
+  it("parses YAML only for the winning latest envelope per thread and falls back past corrupt latest", () => {
+    const t = join(root, "thread-yaml-skip");
+    mkdirSync(t);
+    const base = 1_700_000_000;
+    for (let i = 0; i < 10; i++) {
+      writeEnvelope(
+        t,
+        `HANDOFF-${String(i).padStart(2, "0")}.md`,
+        {
+          from: "mac-m5max",
+          to: "windows-5080",
+          date: "2026-05-15",
+          status: "▶ open",
+          type: "HANDOFF",
+          thread: "thread-yaml-skip",
+        },
+        "historical body\n",
+        base + i * 10,
+      );
+    }
+    // Newest file is corrupt (no frontmatter) — must fall back to HANDOFF-09.md.
+    const broken = join(t, "ZZZ-BROKEN.md");
+    writeFileSync(broken, "not frontmatter\n", "utf8");
+    utimesSync(broken, base + 9999, base + 9999);
+
+    const parseSpy = vi.mocked(yaml.parse);
+    parseSpy.mockClear();
+    const result = listThreads(root);
+    expect(result).toHaveLength(1);
+    expect(result[0].envelope_count).toBe(10);
+    expect(result[0].latest_envelope.filename).toBe("HANDOFF-09.md");
+    // Only HANDOFF-09.md went through yaml.parse (ZZZ-BROKEN failed fence check before YAML).
+    expect(parseSpy).toHaveBeenCalledTimes(1);
   });
 });

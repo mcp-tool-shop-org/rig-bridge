@@ -113,32 +113,103 @@ function shortDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Collect dirty files via `git status --porcelain` (one entry per line).
-function readDirtyFiles(root: string): string[] {
-  const r = runGit(["status", "--porcelain"], root);
-  if (r.status !== 0) return [];
-  return r.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+function nthSpaceIndex(line: string, count: number): number {
+  let idx = -1;
+  for (let i = 0; i < count; i++) {
+    idx = line.indexOf(" ", idx + 1);
+    if (idx === -1) return -1;
+  }
+  return idx;
 }
 
-// Collect unpushed commit short-shas (commits ahead of @{u}). If no upstream
-// is configured, return an empty array — that's not an error condition for
-// status (a freshly cloned bridge with no remote branch tracking is valid).
-function readUnpushedCommits(root: string): string[] {
-  // First check if @{u} resolves. If not, no upstream — no unpushed commits.
-  const verify = runGit(["rev-parse", "--abbrev-ref", "@{u}"], root);
-  if (verify.status !== 0) return [];
-  const r = runGit(
-    ["log", "--pretty=format:%h %s", "@{u}..HEAD"],
-    root,
-  );
-  if (r.status !== 0) return [];
-  return r.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+interface RepoStatusSnapshot {
+  dirtyFiles: string[];
+  dirtyPaths: string[];
+  unpushedCommits: string[];
+}
+
+// Collect working-tree dirty files AND upstream ahead count in a single
+// `git status --porcelain=v2 --branch` invocation, only spawning `git log`
+// when an upstream exists AND local HEAD is strictly ahead.
+function readStatusAndUnpushed(root: string): RepoStatusSnapshot {
+  const r = runGit(["status", "--porcelain=v2", "--branch"], root);
+  if (r.status !== 0) {
+    return { dirtyFiles: [], dirtyPaths: [], unpushedCommits: [] };
+  }
+
+  const dirtyFiles: string[] = [];
+  const dirtyPaths: string[] = [];
+  let hasUpstream = false;
+  let ahead = 0;
+
+  for (const rawLine of r.stdout.split(/\r?\n/)) {
+    if (rawLine.length === 0) continue;
+    if (rawLine.startsWith("# ")) {
+      if (rawLine.startsWith("# branch.upstream ")) {
+        hasUpstream = true;
+      } else if (rawLine.startsWith("# branch.ab ")) {
+        const m = /\+(\d+)/.exec(rawLine);
+        if (m) ahead = Number.parseInt(m[1], 10);
+      }
+      continue;
+    }
+    if (rawLine.startsWith("? ")) {
+      const p = rawLine.slice(2);
+      dirtyFiles.push(`?? ${p}`);
+      dirtyPaths.push(p);
+      continue;
+    }
+    if (rawLine.startsWith("1 ")) {
+      const idx = nthSpaceIndex(rawLine, 8);
+      if (idx === -1) continue;
+      const xy = rawLine.slice(2, 4).replace(/\./g, " ");
+      const p = rawLine.slice(idx + 1);
+      dirtyFiles.push(`${xy} ${p}`.trim());
+      dirtyPaths.push(p);
+      continue;
+    }
+    if (rawLine.startsWith("2 ")) {
+      const idx = nthSpaceIndex(rawLine, 9);
+      if (idx === -1) continue;
+      const xy = rawLine.slice(2, 4).replace(/\./g, " ");
+      const rest = rawLine.slice(idx + 1);
+      const tab = rest.indexOf("\t");
+      if (tab >= 0) {
+        const p = rest.slice(0, tab);
+        const orig = rest.slice(tab + 1);
+        dirtyFiles.push(`${xy} ${orig} -> ${p}`.trim());
+        dirtyPaths.push(p, orig);
+      } else {
+        dirtyFiles.push(`${xy} ${rest}`.trim());
+        dirtyPaths.push(rest);
+      }
+      continue;
+    }
+    if (rawLine.startsWith("u ")) {
+      const idx = nthSpaceIndex(rawLine, 10);
+      if (idx === -1) continue;
+      const xy = rawLine.slice(2, 4).replace(/\./g, " ");
+      const p = rawLine.slice(idx + 1);
+      dirtyFiles.push(`${xy} ${p}`.trim());
+      dirtyPaths.push(p);
+    }
+  }
+
+  let unpushedCommits: string[] = [];
+  if (hasUpstream && ahead > 0) {
+    const logRes = runGit(
+      ["log", "--pretty=format:%h %s", "@{u}..HEAD"],
+      root,
+    );
+    if (logRes.status === 0) {
+      unpushedCommits = logRes.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+    }
+  }
+
+  return { dirtyFiles, dirtyPaths, unpushedCommits };
 }
 
 // Decide whether to auto-page. L13: pipe through $PAGER (default
@@ -187,8 +258,7 @@ export async function runStatus(args: StatusArgs): Promise<StatusResult> {
   const root = repoRoot(args.cwd);
 
   const threads = listThreads(root);
-  const dirtyFiles = readDirtyFiles(root);
-  const unpushedCommits = readUnpushedCommits(root);
+  const { dirtyFiles, dirtyPaths, unpushedCommits } = readStatusAndUnpushed(root);
 
   // Tally open vs closed for the header summary line. A "closed" thread
   // is one whose RESOLUTION.md is present (listThreads sets is_closed).
@@ -242,18 +312,15 @@ export async function runStatus(args: StatusArgs): Promise<StatusResult> {
   const lines: string[] = [summary];
 
   // Map dirty files back to thread membership so the per-row dirty? flag
-  // is meaningful. `git status --porcelain` emits lines like ` M path/to/file`
-  // or `?? path/...` — we slice off the 3-char status prefix and check
-  // whether the path's first segment matches a thread id.
+  // is meaningful. Compare each extracted path's first segment against the
+  // thread id (normalized for Windows separators).
+  const dirtyTopSegments = new Set<string>();
+  for (const p of dirtyPaths) {
+    const norm = p.replace(/\\/g, "/");
+    dirtyTopSegments.add(norm.split("/", 1)[0]);
+  }
   function threadDirtyFlag(threadId: string): boolean {
-    for (const line of dirtyFiles) {
-      const path = line.slice(3);
-      // Normalize backslashes (Windows) and split on first separator.
-      const norm = path.replace(/\\/g, "/");
-      const firstSeg = norm.split("/", 1)[0];
-      if (firstSeg === threadId) return true;
-    }
-    return false;
+    return dirtyTopSegments.has(threadId);
   }
 
   for (const t of threads) {

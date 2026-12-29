@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   chmodSync,
   existsSync,
@@ -9,12 +9,21 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as childProcess from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { runInit } from "./init.js";
 import { runNew } from "./new.js";
 import { runRelay } from "./relay.js";
 import { parseEnvelope } from "../engine/envelope.js";
 import { bodyHash } from "../engine/body-hash.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawnSync: vi.fn(actual.spawnSync),
+  };
+});
 
 let dir: string;
 
@@ -193,6 +202,28 @@ describe("runRelay — input validation (refusal paths)", () => {
       else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
       cleanupTempDir(tmpHome);
     }
+  });
+
+  it("batches user.name, user.email, and user.signingkey into a single git config call", async () => {
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+    await expect(
+      runRelay({
+        cwd: dir,
+        threadId: "thread-1",
+        type: "DECISIONS",
+        inReplyTo: "d".repeat(64),
+        body: "x\n",
+        noPush: true,
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).rejects.toThrow(/signing key/);
+    const configCalls = spy.mock.calls.filter(
+      (c) => c[0] === "git" && Array.isArray(c[1]) && c[1][0] === "config",
+    );
+    expect(configCalls).toHaveLength(1);
+    expect((configCalls[0][1] as string[])[1]).toBe("--get-regexp");
   });
 
   it("L9: refuses when user.signingkey is missing (no soft-fail)", async () => {

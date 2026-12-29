@@ -112,6 +112,8 @@ export interface SafeCommitOpts {
   files: string[];
   message: string;
   cwd: string;
+  /** Pre-resolved repo root to avoid a redundant `rev-parse --show-toplevel`. */
+  repoRoot?: string;
   /** stderr writer (defaults to process.stderr); injected for tests */
   stderr?: (line: string) => void;
 }
@@ -124,7 +126,7 @@ export interface SafeCommitResult {
 export function safeCommit(opts: SafeCommitOpts): SafeCommitResult {
   const { files, message, cwd } = opts;
   const writeStderr = opts.stderr ?? ((s: string) => process.stderr.write(s));
-  const root = repoRoot(cwd);
+  const root = opts.repoRoot ?? repoRoot(cwd);
   const warnings: string[] = [];
 
   if (files.length === 0) {
@@ -206,12 +208,14 @@ export interface PushOpts {
   cwd: string;
   remote?: string;
   branch?: string;
+  /** Pre-resolved repo root to avoid a redundant `rev-parse --show-toplevel`. */
+  repoRoot?: string;
 }
 
 export function safePush(opts: PushOpts): void {
   const remote = opts.remote ?? "origin";
   const branch = opts.branch ?? "main";
-  const root = repoRoot(opts.cwd);
+  const root = opts.repoRoot ?? repoRoot(opts.cwd);
   const r = runGit(["push", remote, branch], root);
   if (r.status !== 0) {
     throw new GitError(`git push ${remote} ${branch} failed`, r.stderr);
