@@ -30,4 +30,56 @@ import { config } from '../site-config';
       {s.kind === 'api' && <ApiList apis={s.apis} />}
     </Section>
   ))}
+
+  <script is:inline>
+    (() => {
+      // Ensure overflowing <pre> blocks, hero preview code lines, and DataTable wrappers
+      // are keyboard-scrollable regions (WCAG 2.2 SC 2.1.1).
+      const scrollTargets = Array.from(
+        document.querySelectorAll('main pre, main [data-copy-card] p:has(> code), main div:has(> table)')
+      );
+      const labelFor = (el) => {
+        if (el.tagName === 'PRE') {
+          const heading = el.closest('[data-copy-card], div')?.querySelector('h3')?.textContent?.trim();
+          return heading ? `${heading} code block` : 'Code block';
+        }
+        if (el.tagName === 'P') {
+          const heading = el.closest('[data-copy-card]')?.querySelector('p')?.textContent?.trim();
+          return heading ? `${heading} command` : 'Code snippet';
+        }
+        const sectionHeading = el.closest('section')?.querySelector('h2')?.textContent?.trim();
+        return sectionHeading ? `${sectionHeading} table` : 'Data table';
+      };
+
+      const syncScrollable = (el) => {
+        if (!(el instanceof HTMLElement)) return;
+        if (el.scrollWidth > el.clientWidth + 1) {
+          el.setAttribute('tabindex', '0');
+          el.setAttribute('role', 'region');
+          if (!el.hasAttribute('aria-label')) {
+            el.setAttribute('aria-label', labelFor(el));
+          }
+        } else {
+          el.removeAttribute('tabindex');
+          el.removeAttribute('role');
+          el.removeAttribute('aria-label');
+        }
+      };
+
+      for (const el of scrollTargets) {
+        syncScrollable(el);
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            syncScrollable(entry.target);
+          }
+        });
+        for (const el of scrollTargets) {
+          observer.observe(el);
+        }
+      }
+    })();
+  </script>
 </BaseLayout>
