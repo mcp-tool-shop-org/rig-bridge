@@ -50,14 +50,14 @@ function parseCustomProps(block: string): Record<string, string> {
 }
 
 describe("site/ accessibility & theme contracts", () => {
-  it("pins @mcptoolshop/site-theme to ^2.4.1 or newer in site/package.json", () => {
+  it("pins @mcptoolshop/site-theme to ^2.4.2 in site/package.json", () => {
     const pkg = JSON.parse(readSiteFile("package.json")) as {
       dependencies?: Record<string, string>;
     };
     const version = pkg.dependencies?.["@mcptoolshop/site-theme"];
     expect(version).toBeDefined();
     expect(version).toMatch(/^\^2\.([4-9]|\d{2,})\./);
-    expect(version).toBe("^2.4.1");
+    expect(version).toBe("^2.4.2");
   });
 
   it("scopes Starlight dark tokens and defines WCAG AA light-mode contrast tokens", () => {
@@ -92,8 +92,17 @@ describe("site/ accessibility & theme contracts", () => {
     expect(contrastRatio(lightTokens["--sl-color-border-interactive"]!, lightTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(lightTokens["--sl-color-border-interactive"]!, lightTokens["--sl-color-bg-nav"]!)).toBeGreaterThanOrEqual(3);
 
-    // Visible focus outlines for scrollable regions
-    expect(css).toContain(".sl-table-scroll:focus-visible");
+    // Light-mode linked inline code >= 4.5:1 (SC 1.4.3)
+    expect(contrastRatio(lightTokens["--sl-color-accent-high"]!, lightTokens["--sl-color-bg-inline-code"]!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(lightTokens["--sl-color-white"]!, "#d4d4d8")).toBeGreaterThanOrEqual(4.5);
+    expect(css).toContain(":root[data-theme='light'] .sl-markdown-content a code:not(:where(.not-content *))");
+    expect(css).toContain("site-search button[data-open-modal] > kbd");
+
+    // Visible focus outlines for scrollable regions & table reset
+    expect(css).toContain(".st-table-wrap:focus-visible");
+    expect(css).toContain("display: table;");
+    expect(css).toContain("overflow: visible;");
+    expect(css).toContain("margin-top: 0;");
     expect(css).toContain("pre[tabindex='0']:focus-visible");
   });
 
@@ -129,16 +138,16 @@ describe("site/ accessibility & theme contracts", () => {
     expect(astroConfig).toContain("tabIndex = 0");
     expect(astroConfig).toContain("accessibleCodeBlocksPlugin");
 
-    // SC 2.5.3: Search button accessible label matches visible label and hides decorative shortcut <kbd>
+    // SC 2.5.3: Search override removes shortcut <kbd> and hides it via CSS
     const searchAstro = readSiteFile("src/components/Search.astro");
-    expect(searchAstro).toContain("aria-label={Astro.locals.t('search.label')}");
-    expect(searchAstro).toMatch(/<span[^>]*aria-hidden="true">\{Astro\.locals\.t\('search\.label'\)\}<\/span>/);
-    expect(searchAstro).toMatch(/<kbd[^>]*aria-hidden="true"/);
+    expect(searchAstro).toContain("@astrojs/starlight/components/Search.astro");
+    expect(searchAstro).toContain("shortcut.remove()");
+    expect(searchAstro).toContain("display: none !important;");
 
-    // SC 2.1.1: Starlight handbook tables wrapped in focusable region
+    // SC 2.1.1: Starlight handbook tables wrapped via @mcptoolshop/site-theme/accessible-tables
     const mdContent = readSiteFile("src/components/MarkdownContent.astro");
-    expect(mdContent).toContain('tabindex="0"');
-    expect(mdContent).toContain('role="region"');
+    expect(mdContent).toContain("@mcptoolshop/site-theme/accessible-tables");
+    expect(mdContent).toContain("wrapAccessibleTablesHtml");
 
     // SC 2.1.1: Landing page marks overflowing code blocks & tables as keyboard-focusable regions
     const indexAstro = readSiteFile("src/pages/index.astro");
