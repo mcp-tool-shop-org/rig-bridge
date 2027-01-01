@@ -11,19 +11,28 @@
 
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const TWENTY_FIVE_MB = 25 * 1024 * 1024;
 
 const OS_JUNK_BASENAMES = new Set([".DS_Store", "Thumbs.db"]);
 const APPLE_DOUBLE_PREFIX = "._";
 
+export interface GitErrorOptions {
+  code?: string;
+  systemError?: boolean;
+}
+
 export class GitError extends Error {
   readonly stderr?: string;
-  constructor(message: string, stderr?: string) {
+  readonly code?: string;
+  readonly systemError: boolean;
+  constructor(message: string, stderr?: string, opts?: GitErrorOptions) {
     super(stderr ? `${message}\n${stderr}` : message);
     this.name = "GitError";
     this.stderr = stderr;
+    this.code = opts?.code;
+    this.systemError = opts?.systemError ?? false;
   }
 }
 
@@ -40,18 +49,46 @@ export interface GitRunResult {
 // GitError so an operator on a giant repo sees an actionable hint
 // instead of a cryptic Node-level crash.
 const GIT_MAX_BUFFER = 50 * 1024 * 1024;
+export const DEFAULT_GIT_TIMEOUT_MS = 30_000;
+
+function resolveGitTimeoutMs(): number {
+  const raw = process.env.RIG_BRIDGE_GIT_TIMEOUT_MS;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return DEFAULT_GIT_TIMEOUT_MS;
+}
 
 export function runGit(
   args: string[],
   cwd: string,
   opts: SpawnSyncOptions = {},
 ): GitRunResult {
+  const timeout = opts.timeout ?? resolveGitTimeoutMs();
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: "0",
+    GCM_INTERACTIVE: "never",
+    ...(opts.env ?? {}),
+  };
+  const stdio =
+    opts.stdio ??
+    (opts.input !== undefined ? undefined : (["ignore", "pipe", "pipe"] as const));
   const r = spawnSync("git", args, {
     cwd,
     encoding: "utf8",
     maxBuffer: GIT_MAX_BUFFER,
+    timeout,
+    killSignal: "SIGTERM",
+    ...(stdio ? { stdio } : {}),
     ...opts,
+    env,
   });
+  const stderrText =
+    typeof r.stderr === "string" ? r.stderr : r.stderr?.toString() ?? "";
   if (r.error) {
     // Node surfaces buffer-overflow as a NodeJS.ErrnoException with
     // code "ERR_CHILD_PROCESS_STDIO_MAXBUFFER". Wrap with a clear
@@ -61,14 +98,34 @@ export function runGit(
     if (err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
       throw new GitError(
         `git ${args[0]} output exceeded 50MB buffer. Try a narrower invocation.`,
+        undefined,
+        { code: err.code, systemError: true },
       );
     }
-    throw new GitError(`git ${args[0]} failed to spawn: ${r.error.message}`);
+    if (err.code === "ETIMEDOUT") {
+      throw new GitError(
+        `git ${args[0]} timed out after ${timeout}ms`,
+        stderrText || undefined,
+        { code: err.code, systemError: true },
+      );
+    }
+    throw new GitError(
+      `git ${args[0]} failed to spawn: ${r.error.message}`,
+      undefined,
+      { code: err.code, systemError: true },
+    );
+  }
+  if (r.signal) {
+    throw new GitError(
+      `git ${args[0]} terminated by signal ${r.signal}`,
+      stderrText || undefined,
+      { code: r.signal, systemError: true },
+    );
   }
   return {
     status: r.status ?? 1,
     stdout: typeof r.stdout === "string" ? r.stdout : r.stdout?.toString() ?? "",
-    stderr: typeof r.stderr === "string" ? r.stderr : r.stderr?.toString() ?? "",
+    stderr: stderrText,
   };
 }
 
@@ -123,6 +180,75 @@ export interface SafeCommitResult {
   warnings: string[];
 }
 
+function toRepoRelativePath(
+  rootReal: string,
+  cwd: string,
+  filePath: string,
+): string {
+  const abs = isAbsolute(filePath) ? filePath : resolve(cwd, filePath);
+  let absReal = abs;
+  if (existsSync(abs)) {
+    try {
+      absReal = realpathSync(abs);
+    } catch {
+      // ignore — keep abs
+    }
+  } else {
+    try {
+      absReal = join(realpathSync(dirname(abs)), basename(abs));
+    } catch {
+      // ignore — keep abs
+    }
+  }
+  return relative(rootReal, absReal);
+}
+
+function unstageRelativeFiles(root: string, relFiles: string[]): void {
+  if (relFiles.length === 0) return;
+  const hasHead = runGit(["rev-parse", "--verify", "HEAD"], root).status === 0;
+  if (hasHead) {
+    runGit(["reset", "-q", "HEAD", "--", ...relFiles], root);
+  } else {
+    runGit(["rm", "--cached", "--ignore-unmatch", "--", ...relFiles], root);
+  }
+}
+
+export function unstageFiles(
+  files: string[],
+  cwd: string,
+  preResolvedRoot?: string,
+): void {
+  if (files.length === 0) return;
+  const root = preResolvedRoot ?? repoRoot(cwd);
+  let rootReal = root;
+  try {
+    rootReal = realpathSync(root);
+  } catch {
+    // fall through with original
+  }
+  const relFiles: string[] = [];
+  for (const f of files) {
+    const rel = toRepoRelativePath(rootReal, cwd, f);
+    if (!rel.startsWith("..")) {
+      relFiles.push(rel);
+    }
+  }
+  unstageRelativeFiles(root, relFiles);
+}
+
+export function currentBranch(cwd: string, preResolvedRoot?: string): string {
+  const root = preResolvedRoot ?? repoRoot(cwd);
+  const r = runGit(["symbolic-ref", "--short", "HEAD"], root);
+  const name = r.stdout.trim();
+  if (r.status !== 0 || name.length === 0) {
+    throw new GitError(
+      `cannot resolve active branch (detached HEAD?) — pass an explicit branch or checkout a branch`,
+      r.stderr,
+    );
+  }
+  return name;
+}
+
 export function safeCommit(opts: SafeCommitOpts): SafeCommitResult {
   const { files, message, cwd } = opts;
   const writeStderr = opts.stderr ?? ((s: string) => process.stderr.write(s));
@@ -148,15 +274,7 @@ export function safeCommit(opts: SafeCommitOpts): SafeCommitResult {
   const relFiles: string[] = [];
   for (const f of files) {
     const abs = isAbsolute(f) ? f : resolve(cwd, f);
-    let absReal = abs;
-    if (existsSync(abs)) {
-      try {
-        absReal = realpathSync(abs);
-      } catch {
-        // ignore — keep abs
-      }
-    }
-    const rel = relative(rootReal, absReal);
+    const rel = toRepoRelativePath(rootReal, cwd, f);
     if (rel.startsWith("..")) {
       throw new GitError(`refuse to commit path outside repo root: ${f}`);
     }
@@ -191,8 +309,12 @@ export function safeCommit(opts: SafeCommitOpts): SafeCommitResult {
     throw new GitError(`git add failed`, add.stderr);
   }
 
-  const commit = runGit(["commit", "-m", message], root);
+  const commit = runGit(
+    ["commit", "-m", message, "--only", "--", ...relFiles],
+    root,
+  );
   if (commit.status !== 0) {
+    unstageRelativeFiles(root, relFiles);
     throw new GitError(`git commit failed`, commit.stderr);
   }
 
@@ -214,8 +336,8 @@ export interface PushOpts {
 
 export function safePush(opts: PushOpts): void {
   const remote = opts.remote ?? "origin";
-  const branch = opts.branch ?? "main";
   const root = opts.repoRoot ?? repoRoot(opts.cwd);
+  const branch = opts.branch ?? currentBranch(opts.cwd, root);
   const r = runGit(["push", remote, branch], root);
   if (r.status !== 0) {
     throw new GitError(`git push ${remote} ${branch} failed`, r.stderr);

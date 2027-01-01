@@ -301,4 +301,73 @@ describe("runSend", () => {
       _sendInternal.chooseFilename(threadDir, "RESPONSE"),
     ).toThrow(/exhausted ordinal range/);
   });
+
+  it("06f38da0: failed commit removes AND unstages orphan so next send does not commit it", () => {
+    const tmpHome = mkdtempSync(join(tmpdir(), "rig-bridge-send-home-"));
+    const prevHome = process.env.HOME;
+    const prevUserprofile = process.env.USERPROFILE;
+    const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+    const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
+    try {
+      spawnSync("git", ["config", "--local", "--unset", "user.name"], { cwd: dir });
+      spawnSync("git", ["config", "--local", "--unset", "user.email"], { cwd: dir });
+      process.env.HOME = tmpHome;
+      process.env.USERPROFILE = tmpHome;
+      process.env.GIT_CONFIG_NOSYSTEM = "1";
+      process.env.GIT_CONFIG_GLOBAL = join(tmpHome, ".gitconfig");
+
+      expect(() =>
+        runSend({
+          cwd: dir,
+          type: "HANDOFF",
+          threadId: "thread-1",
+          to: ["windows-5080"],
+          bodyText: "doomed handoff\n",
+          noPush: true,
+          stdout: () => {},
+          stderr: () => {},
+        }),
+      ).toThrow(/commit failed/);
+
+      // File removed from disk AND unstaged from git index.
+      expect(existsSync(join(dir, "thread-1", "HANDOFF.md"))).toBe(false);
+      const staged = spawnSync("git", ["diff", "--cached", "--name-only"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(staged.stdout.trim()).toBe("");
+
+      // Restore identity and send a RESPONSE — history must NOT contain HANDOFF.md.
+      spawnSync("git", ["config", "user.name", "T"], { cwd: dir });
+      spawnSync("git", ["config", "user.email", "t@x"], { cwd: dir });
+      const ok = runSend({
+        cwd: dir,
+        type: "RESPONSE",
+        threadId: "thread-1",
+        to: ["windows-5080"],
+        bodyText: "clean response\n",
+        noPush: true,
+        stdout: () => {},
+        stderr: () => {},
+      });
+      const committed = spawnSync(
+        "git",
+        ["show", "--pretty=format:", "--name-only", ok.commitSha],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(committed.stdout.trim().split(/\r?\n/).filter(Boolean)).toEqual([
+        "thread-1/RESPONSE.md",
+      ]);
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      if (prevUserprofile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = prevUserprofile;
+      if (prevNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+      else process.env.GIT_CONFIG_NOSYSTEM = prevNoSystem;
+      if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
+      cleanupTempDir(tmpHome);
+    }
+  });
 });

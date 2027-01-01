@@ -19,7 +19,7 @@
 
 import { existsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, safeCommit, safePush, type SafeCommitResult } from "../engine/git.js";
+import { repoRoot, safeCommit, safePush, unstageFiles, type SafeCommitResult } from "../engine/git.js";
 import { readConfig } from "../engine/config.js";
 import { renderEnvelope } from "../engine/envelope.js";
 import { validateFrontmatter } from "../engine/schema-validator.js";
@@ -156,6 +156,11 @@ export function runClose(args: CloseArgs): CloseResult {
     });
   } catch (e) {
     try {
+      unstageFiles([filePath], root, root);
+    } catch {
+      // Best-effort unstage alongside orphan removal.
+    }
+    try {
       unlinkSync(filePath);
     } catch {
       // If cleanup itself fails (permissions, already-removed), proceed
@@ -165,6 +170,7 @@ export function runClose(args: CloseArgs): CloseResult {
     const orig = (e as Error).message ?? String(e);
     throw new Error(
       `rig-bridge: commit failed and the unpushed envelope at ${filePath} was removed so you can retry cleanly. Original error: ${orig}`,
+      { cause: e },
     );
   }
 

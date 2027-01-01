@@ -11,6 +11,9 @@ import {
   safePull,
   isGitRepo,
   repoRoot,
+  unstageFiles,
+  currentBranch,
+  DEFAULT_GIT_TIMEOUT_MS,
   GitError,
 } from "./git.js";
 
@@ -192,6 +195,117 @@ describe("safeCommit", () => {
     } finally {
       cleanupTempDir(outside);
     }
+  });
+
+  it("commits only the specified files and excludes unrelated staged index entries (06f38da0)", () => {
+    const stale = join(dir, "stale.md");
+    const target = join(dir, "target.md");
+    writeFileSync(stale, "stale\n");
+    writeFileSync(target, "target\n");
+    // Pre-stage an unrelated file in the git index.
+    const addStale = spawnSync("git", ["add", "stale.md"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(addStale.status).toBe(0);
+
+    const r = safeCommit({
+      files: [target],
+      message: "scoped commit",
+      cwd: dir,
+    });
+    expect(r.commitSha).toMatch(/^[0-9a-f]{40}$/);
+
+    // Committed tree must include ONLY target.md, not stale.md.
+    const committed = spawnSync(
+      "git",
+      ["show", "--pretty=format:", "--name-only", r.commitSha],
+      { cwd: dir, encoding: "utf8" },
+    );
+    const files = committed.stdout.trim().split(/\r?\n/).filter(Boolean);
+    expect(files).toEqual(["target.md"]);
+
+    // stale.md remains staged in the index, untouched.
+    const status = spawnSync("git", ["status", "--porcelain"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(status.stdout).toMatch(/^A\s+stale\.md/m);
+  });
+
+  it("unstages added files when git commit fails on an unborn branch and on a repo with HEAD (06f38da0)", () => {
+    // Isolate git config so unsetting user.name/email causes git commit to fail.
+    const tmpHome = mkdtempSync(join(tmpdir(), "rig-bridge-git-home-"));
+    const prevHome = process.env.HOME;
+    const prevUserprofile = process.env.USERPROFILE;
+    const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+    const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
+    try {
+      // Case 1: unborn branch (no HEAD yet).
+      spawnSync("git", ["config", "--local", "--unset", "user.name"], { cwd: dir });
+      spawnSync("git", ["config", "--local", "--unset", "user.email"], { cwd: dir });
+      process.env.HOME = tmpHome;
+      process.env.USERPROFILE = tmpHome;
+      process.env.GIT_CONFIG_NOSYSTEM = "1";
+      process.env.GIT_CONFIG_GLOBAL = join(tmpHome, ".gitconfig");
+
+      const first = join(dir, "unborn.md");
+      writeFileSync(first, "first\n");
+      expect(() =>
+        safeCommit({ files: [first], message: "will fail", cwd: dir }),
+      ).toThrow(GitError);
+      const statusUnborn = spawnSync("git", ["status", "--porcelain"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      // File must NOT remain staged (`A  unborn.md`) — it must be untracked (`??`).
+      expect(statusUnborn.stdout.trim()).toBe("?? unborn.md");
+
+      // Case 2: repo with an existing HEAD commit.
+      spawnSync("git", ["config", "user.name", "Test"], { cwd: dir });
+      spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+      safeCommit({ files: [first], message: "seed", cwd: dir });
+
+      spawnSync("git", ["config", "--local", "--unset", "user.name"], { cwd: dir });
+      spawnSync("git", ["config", "--local", "--unset", "user.email"], { cwd: dir });
+      const second = join(dir, "second.md");
+      writeFileSync(second, "second\n");
+      expect(() =>
+        safeCommit({ files: [second], message: "will fail too", cwd: dir }),
+      ).toThrow(GitError);
+      const statusWithHead = spawnSync("git", ["status", "--porcelain"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(statusWithHead.stdout.trim()).toBe("?? second.md");
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      if (prevUserprofile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = prevUserprofile;
+      if (prevNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+      else process.env.GIT_CONFIG_NOSYSTEM = prevNoSystem;
+      if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
+      cleanupTempDir(tmpHome);
+    }
+  });
+});
+
+describe("unstageFiles (06f38da0)", () => {
+  it("unstages a file even after it has already been deleted from disk", () => {
+    const f = join(dir, "gone.md");
+    writeFileSync(f, "gone\n");
+    spawnSync("git", ["add", "gone.md"], { cwd: dir, encoding: "utf8" });
+    rmSync(f);
+    unstageFiles([f], dir);
+    const status = spawnSync("git", ["status", "--porcelain"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(status.stdout.trim()).toBe("");
+    // Empty list is a safe no-op.
+    expect(() => unstageFiles([], dir)).not.toThrow();
   });
 });
 
@@ -387,6 +501,55 @@ describe("safePush — error paths (F-TST-008)", () => {
       cleanupTempDir(bare);
     }
   });
+
+  it("pushes the active non-main branch instead of hardcoding main (06f38da0)", () => {
+    const bare = mkdtempSync(join(tmpdir(), "rig-bridge-bare-branch-"));
+    try {
+      spawnSync("git", ["init", "--bare", "-b", "bridge-dev", bare], {
+        encoding: "utf8",
+      });
+      spawnSync("git", ["checkout", "-b", "bridge-dev"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      const f = join(dir, "feature.md");
+      writeFileSync(f, "hello\n");
+      const committed = safeCommit({
+        files: [f],
+        message: "feature branch commit",
+        cwd: dir,
+      });
+      spawnSync("git", ["remote", "add", "origin", bare], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+
+      expect(currentBranch(dir)).toBe("bridge-dev");
+      expect(() => safePush({ cwd: dir })).not.toThrow();
+
+      const remoteRef = spawnSync(
+        "git",
+        ["--git-dir", bare, "rev-parse", "refs/heads/bridge-dev"],
+        { encoding: "utf8" },
+      );
+      expect(remoteRef.status).toBe(0);
+      expect(remoteRef.stdout.trim()).toBe(committed.commitSha);
+    } finally {
+      cleanupTempDir(bare);
+    }
+  });
+
+  it("throws GitError on detached HEAD when no explicit branch is passed (06f38da0)", () => {
+    const f = join(dir, "seed.md");
+    writeFileSync(f, "seed\n");
+    const committed = safeCommit({ files: [f], message: "seed", cwd: dir });
+    spawnSync("git", ["checkout", "--detach", committed.commitSha], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(() => currentBranch(dir)).toThrow(/detached HEAD/i);
+    expect(() => safePush({ cwd: dir })).toThrow(/detached HEAD/i);
+  });
 });
 
 describe("runGit — spawn-failure surface (F-TST-008)", () => {
@@ -435,6 +598,96 @@ describe("runGit — spawn-failure surface (F-TST-008)", () => {
       else delete process.env.PATH;
       if (savedPathExt !== undefined) process.env.PATHEXT = savedPathExt;
       else delete process.env.PATHEXT;
+    }
+  });
+});
+
+describe("runGit — timeouts and prompt suppression (8f4b60ed)", () => {
+  it("suppresses interactive prompts and applies a default timeout (8f4b60ed)", () => {
+    const spy = vi.mocked(childProcess.spawnSync);
+    spy.mockClear();
+    const res = runGit(["status"], dir);
+    expect(res.status).toBe(0);
+    const call = spy.mock.calls.find((c) => c[0] === "git");
+    expect(call).toBeDefined();
+    const opts = call![2] as childProcess.SpawnSyncOptions;
+    expect(opts.timeout).toBe(DEFAULT_GIT_TIMEOUT_MS);
+    expect(opts.killSignal).toBe("SIGTERM");
+    expect(opts.stdio).toEqual(["ignore", "pipe", "pipe"]);
+    expect(opts.env?.GIT_TERMINAL_PROMPT).toBe("0");
+    expect(opts.env?.GCM_INTERACTIVE).toBe("never");
+  });
+
+  it("honors RIG_BRIDGE_GIT_TIMEOUT_MS and surfaces ETIMEDOUT / MAXBUFFER / signal as system GitError (8f4b60ed)", () => {
+    const prevTimeout = process.env.RIG_BRIDGE_GIT_TIMEOUT_MS;
+    const spy = vi.mocked(childProcess.spawnSync);
+    try {
+      process.env.RIG_BRIDGE_GIT_TIMEOUT_MS = "1234";
+      spy.mockClear();
+      runGit(["status"], dir);
+      const call = spy.mock.calls.find((c) => c[0] === "git");
+      expect((call![2] as childProcess.SpawnSyncOptions).timeout).toBe(1234);
+
+      const timeoutErr = Object.assign(new Error("ETIMEDOUT"), { code: "ETIMEDOUT" });
+      spy.mockReturnValueOnce({
+        pid: 1,
+        output: [null, "", ""],
+        stdout: "",
+        stderr: "hung",
+        status: null,
+        signal: "SIGTERM",
+        error: timeoutErr,
+      });
+      try {
+        runGit(["fetch"], dir);
+        expect.unreachable("should throw GitError on ETIMEDOUT");
+      } catch (e) {
+        expect(e).toBeInstanceOf(GitError);
+        expect((e as GitError).systemError).toBe(true);
+        expect((e as GitError).code).toBe("ETIMEDOUT");
+        expect((e as Error).message).toMatch(/timed out after 1234ms/);
+      }
+
+      const maxBufErr = Object.assign(new Error("overflow"), {
+        code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+      });
+      spy.mockReturnValueOnce({
+        pid: 1,
+        output: [null, "", ""],
+        stdout: "",
+        stderr: "",
+        status: null,
+        signal: null,
+        error: maxBufErr,
+      });
+      try {
+        runGit(["log"], dir);
+        expect.unreachable("should throw GitError on MAXBUFFER");
+      } catch (e) {
+        expect(e).toBeInstanceOf(GitError);
+        expect((e as GitError).systemError).toBe(true);
+        expect((e as GitError).code).toBe("ERR_CHILD_PROCESS_STDIO_MAXBUFFER");
+      }
+
+      spy.mockReturnValueOnce({
+        pid: 1,
+        output: [null, "", ""],
+        stdout: "",
+        stderr: "",
+        status: null,
+        signal: "SIGINT",
+      });
+      try {
+        runGit(["fetch"], dir);
+        expect.unreachable("should throw GitError on signal termination");
+      } catch (e) {
+        expect(e).toBeInstanceOf(GitError);
+        expect((e as GitError).systemError).toBe(true);
+        expect((e as GitError).code).toBe("SIGINT");
+      }
+    } finally {
+      if (prevTimeout === undefined) delete process.env.RIG_BRIDGE_GIT_TIMEOUT_MS;
+      else process.env.RIG_BRIDGE_GIT_TIMEOUT_MS = prevTimeout;
     }
   });
 });

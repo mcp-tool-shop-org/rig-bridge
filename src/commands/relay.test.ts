@@ -509,4 +509,39 @@ describe("runRelay — internal: nonce shape", () => {
     // Lex order should match attest-time order.
     expect(r1.attestation.nonce < r2.attestation.nonce).toBe(true);
   });
+
+  it("06f38da0: failed signed commit removes AND unstages the relay envelope", async () => {
+    spawnSync("git", ["config", "user.signingkey", "BROKEN_KEY"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    spawnSync("git", ["config", "gpg.program", "/nonexistent-gpg-binary-for-test"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+
+    await expect(
+      runRelay({
+        cwd: dir,
+        threadId: "thread-1",
+        type: "DECISIONS",
+        inReplyTo: "a".repeat(64),
+        body: "will fail signing\n",
+        noPush: true,
+        stdout: () => {},
+        stderr: () => {},
+      }),
+    ).rejects.toThrow(/commit failed/);
+
+    const staged = spawnSync("git", ["diff", "--cached", "--name-only"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(staged.stdout.trim()).toBe("");
+    const status = spawnSync("git", ["status", "--porcelain", "thread-1"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    expect(status.stdout).not.toMatch(/RELAY-/);
+  });
 });

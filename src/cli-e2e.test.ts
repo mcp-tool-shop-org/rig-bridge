@@ -353,4 +353,55 @@ describe("rig-bridge built CLI (FT-TST-002)", () => {
       }
     }
   });
+
+  it("8f4b60ed: async CLI commands (status/thread/sync/relay) report clean errors without unhandled promise rejections", () => {
+    const { mkdtempSync, rmSync } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const { join: pjoin } = require("node:path");
+
+    const plainDir = mkdtempSync(pjoin(tmpdir(), "rig-bridge-e2e-plain-"));
+    try {
+      const invocations: string[][] = [
+        ["status"],
+        ["thread", "missing-thread"],
+        ["sync"],
+        ["relay", "DECISIONS", "--thread", "missing-thread"],
+      ];
+      for (const argv of invocations) {
+        const r = runCli(argv, { cwd: plainDir });
+        expect(r.status).toBe(1);
+        expect(r.stdout).toBe("");
+        expect(r.stderr).toContain("rig-bridge:");
+        expect(r.stderr).not.toMatch(/UnhandledPromiseRejection|^\s+at\s+/m);
+      }
+    } finally {
+      rmSync(plainDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
+  it("8f4b60ed: missing git binary on PATH maps to exit code 2 without raw stack trace", () => {
+    const { mkdtempSync, rmSync } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const { join: pjoin } = require("node:path");
+
+    const plainDir = mkdtempSync(pjoin(tmpdir(), "rig-bridge-e2e-nogit-"));
+    try {
+      const env: NodeJS.ProcessEnv = { ...process.env, PATH: "" };
+      if (process.platform === "win32") {
+        env.PATHEXT = "";
+      }
+      const r = spawnSync(process.execPath, [cliPath, "status"], {
+        cwd: plainDir,
+        encoding: "utf8",
+        env,
+      });
+      expect(r.status).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("rig-bridge:");
+      expect(r.stderr).toMatch(/failed to spawn/i);
+      expect(r.stderr).not.toMatch(/UnhandledPromiseRejection|^\s+at\s+/m);
+    } finally {
+      rmSync(plainDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
 });

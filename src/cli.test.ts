@@ -48,7 +48,8 @@
 // changes. Each carries a TODO comment with the design-finding label.
 
 import { describe, it, expect } from "vitest";
-import { parseArgs } from "./cli.js";
+import { parseArgs, exitCodeForError } from "./cli.js";
+import { GitError } from "./engine/git.js";
 
 describe("F-TST-024: parseArgs unit tests", () => {
   it("F-TST-024.1: empty argv yields no command, no flags, no positionals", () => {
@@ -296,5 +297,27 @@ describe("F-TST-024: parseArgs unit tests", () => {
       "--to": ["mac-m5max", "windows-5080"],
       "--ref": ["abc1234", "def5678"],
     });
+  });
+});
+
+describe("exitCodeForError (8f4b60ed)", () => {
+  it("returns 1 for user errors and non-system GitErrors", () => {
+    expect(exitCodeForError(new Error("invalid flag"))).toBe(1);
+    expect(exitCodeForError(new GitError("not inside a git repo"))).toBe(1);
+    expect(exitCodeForError("plain string error")).toBe(1);
+  });
+
+  it("returns 2 for system GitErrors, system errno codes, and wrapped system causes", () => {
+    const spawnErr = new GitError("git status failed to spawn", undefined, {
+      code: "ENOENT",
+      systemError: true,
+    });
+    expect(exitCodeForError(spawnErr)).toBe(2);
+
+    const diskFull = Object.assign(new Error("no space"), { code: "ENOSPC" });
+    expect(exitCodeForError(diskFull)).toBe(2);
+
+    const wrapped = new Error("commit failed", { cause: spawnErr });
+    expect(exitCodeForError(wrapped)).toBe(2);
   });
 });
