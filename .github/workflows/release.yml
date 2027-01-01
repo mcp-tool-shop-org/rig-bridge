@@ -3,7 +3,7 @@ name: Release
 # Fires on git tags shaped like v1.0.0, v1.0.1, v1.1.0, etc.
 # - Builds + verifies (typecheck + tests).
 # - Publishes to npm with --provenance (OIDC Trusted Publishing; no NPM_TOKEN).
-# - Creates a draft GitHub Release with auto-generated notes.
+# - Publishes the GitHub Release with auto-generated notes once npm publish succeeds.
 
 on:
   push:
@@ -14,13 +14,14 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write     # needed to create the GitHub Release
       id-token: write     # needed for npm --provenance attestation
@@ -79,12 +80,11 @@ jobs:
       - name: Publish to npm (with provenance)
         run: npm publish --provenance --access public
 
-      - name: Create GitHub Release (draft)
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --draft \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
             --verify-tag
