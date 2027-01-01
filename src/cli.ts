@@ -19,6 +19,7 @@ import { runStatus } from "./commands/status.js";
 import { runThread } from "./commands/thread.js";
 import { runSync } from "./commands/sync.js";
 import { runRelay } from "./commands/relay.js";
+import { GitError } from "./engine/git.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -258,9 +259,38 @@ class BridgeReportedError extends Error {
   }
 }
 
-function fail(msg: string): never {
+const SYSTEM_ERRNO_CODES = new Set([
+  "EACCES",
+  "EPERM",
+  "ENOSPC",
+  "EROFS",
+  "EIO",
+  "EMFILE",
+  "ENFILE",
+  "ETIMEDOUT",
+  "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+]);
+
+export function exitCodeForError(e: unknown): 1 | 2 {
+  if (e instanceof GitError && e.systemError) {
+    return 2;
+  }
+  if (e instanceof Error) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (typeof code === "string" && SYSTEM_ERRNO_CODES.has(code)) {
+      return 2;
+    }
+    const cause = (e as { cause?: unknown }).cause;
+    if (cause !== undefined && cause !== e) {
+      return exitCodeForError(cause);
+    }
+  }
+  return 1;
+}
+
+function fail(msg: string, exitCode: 1 | 2 = 1): never {
   process.stderr.write(`rig-bridge: ${msg}\n`);
-  process.exitCode = 1;
+  process.exitCode = exitCode;
   throw new BridgeReportedError();
 }
 
@@ -432,7 +462,7 @@ async function main(): Promise<void> {
         // L10/L11/L14/L15: stdout is data; stderr is narrative.
         // --wide opts into the second disclosure tier (FROM/TO/BODY_HASH).
         // --json emits the schema_version "1.0" pinned object shape.
-        runStatus({
+        await runStatus({
           cwd,
           json: parsed.flags["--json"] === true,
           wide: parsed.flags["--wide"] === true,
@@ -447,7 +477,7 @@ async function main(): Promise<void> {
         // an empty transcript.
         const threadId = parsed.positional[0];
         if (!threadId) fail("thread: <thread-id> is required");
-        runThread({
+        await runThread({
           cwd,
           threadId,
           json: parsed.flags["--json"] === true,
@@ -460,7 +490,7 @@ async function main(): Promise<void> {
         // everything else at the sync boundary. --auto opts into the
         // auto-FF behavior; the default is "report only, do not mutate
         // local refs."
-        runSync({
+        await runSync({
           cwd,
           auto: parsed.flags["--auto"] === true,
           json: parsed.flags["--json"] === true,
@@ -485,7 +515,7 @@ async function main(): Promise<void> {
         const inReplyTo = parsed.flags["--in-reply-to"];
         const to = parsed.multi["--to"] ?? [];
         const refs = parsed.multi["--ref"] ?? [];
-        runRelay({
+        await runRelay({
           cwd,
           type,
           threadId: threadFlag,
@@ -510,7 +540,7 @@ async function main(): Promise<void> {
     // do. Other thrown errors are unanticipated and need their message
     // surfaced.
     if (e instanceof BridgeReportedError) throw e;
-    fail(errMessage(e));
+    fail(errMessage(e), exitCodeForError(e));
   }
 }
 
@@ -525,9 +555,9 @@ main().catch((e) => {
   }
   // fail() throws BridgeReportedError, which is intentionally not
   // re-thrown here — we just let the function return and Node exit
-  // naturally with process.exitCode = 1.
+  // naturally with process.exitCode set.
   try {
-    fail(errMessage(e));
+    fail(errMessage(e), exitCodeForError(e));
   } catch {
     // Swallow the sentinel; exitCode is already set.
   }

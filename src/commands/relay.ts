@@ -55,6 +55,7 @@ import {
   repoRoot,
   runGit,
   safePush,
+  unstageFiles,
 } from "../engine/git.js";
 import { readConfig } from "../engine/config.js";
 import { readEnvelopeHeader, renderEnvelope } from "../engine/envelope.js";
@@ -410,7 +411,8 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
         `refuse to commit OS-junk path: ${filename}`,
       );
     }
-    const add = runGit(["add", "--", relative(root, filePath).replace(/\\/g, "/")], root);
+    const relRelayFile = relative(root, filePath).replace(/\\/g, "/");
+    const add = runGit(["add", "--", relRelayFile], root);
     if (add.status !== 0) {
       throw new GitError(`git add failed`, add.stderr);
     }
@@ -429,7 +431,7 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
 
     const commitMsg = `${relayType} (relay): ${args.threadId} nonce=${nonce}`;
     const commit = runGit(
-      ["commit", "-S", "-m", commitMsg],
+      ["commit", "-S", "-m", commitMsg, "--only", "--", relRelayFile],
       root,
       { env },
     );
@@ -443,9 +445,14 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
     commitSha = headRes.stdout.trim();
   } catch (e) {
     // F-CMD-008: if commit fails the freshly-written envelope file is
-    // orphaned on disk; a naive retry then dies with "file already
-    // exists" until the operator manually deletes it. Clean up the
-    // orphan before re-throwing.
+    // orphaned on disk and left staged in the git index. Unstage AND
+    // remove the orphan before re-throwing so a retry cannot silently
+    // commit the deleted envelope.
+    try {
+      unstageFiles([filePath], root, root);
+    } catch {
+      // Best-effort unstage alongside orphan removal.
+    }
     try {
       unlinkSync(filePath);
     } catch {
@@ -456,6 +463,7 @@ export async function runRelay(args: RelayArgs): Promise<RelayResult> {
     throw new Error(
       `rig-bridge relay: commit failed and the unpushed envelope at ` +
         `${filePath} was removed so you can retry cleanly. Original error: ${orig}`,
+      { cause: e },
     );
   }
 

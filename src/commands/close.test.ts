@@ -194,4 +194,48 @@ describe("runClose", () => {
     const text = readFileSync(r.filePath, "utf8");
     expect(text).toContain("to: mac-m5max");
   });
+
+  it("06f38da0: failed close commit removes AND unstages RESOLUTION.md so retry is clean", () => {
+    const tmpHome = mkdtempSync(join(tmpdir(), "rig-bridge-close-home-"));
+    const prevHome = process.env.HOME;
+    const prevUserprofile = process.env.USERPROFILE;
+    const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+    const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
+    try {
+      spawnSync("git", ["config", "--local", "--unset", "user.name"], { cwd: dir });
+      spawnSync("git", ["config", "--local", "--unset", "user.email"], { cwd: dir });
+      process.env.HOME = tmpHome;
+      process.env.USERPROFILE = tmpHome;
+      process.env.GIT_CONFIG_NOSYSTEM = "1";
+      process.env.GIT_CONFIG_GLOBAL = join(tmpHome, ".gitconfig");
+
+      expect(() =>
+        runClose({
+          cwd: dir,
+          threadId: "thread-1",
+          status: "completed",
+          noPush: true,
+          stdout: () => {},
+          stderr: () => {},
+        }),
+      ).toThrow(/commit failed/);
+
+      expect(existsSync(join(dir, "thread-1", "RESOLUTION.md"))).toBe(false);
+      const staged = spawnSync("git", ["diff", "--cached", "--name-only"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(staged.stdout.trim()).toBe("");
+    } finally {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      if (prevUserprofile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = prevUserprofile;
+      if (prevNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
+      else process.env.GIT_CONFIG_NOSYSTEM = prevNoSystem;
+      if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = prevGlobal;
+      cleanupTempDir(tmpHome);
+    }
+  });
 });
