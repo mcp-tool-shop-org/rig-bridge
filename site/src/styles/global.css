@@ -100,3 +100,20 @@ div:has(> table):focus-visible {
     border-color: CanvasText;
   }
 }
+
+/* SC 2.5.8 / SC 2.4.11 (55c7d7df): keep focused landing skip link in normal flow
+   above the header so it never overlaps the site title on 320px/375px viewports. */
+body > a[href="#main"]:focus,
+body > a[href^="#"]:focus {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  max-width: calc(100% - 2rem);
+  margin: 0.75rem 1rem 0;
+  padding: 0.5rem 1rem;
+  z-index: 50;
+}
