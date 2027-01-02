@@ -51,30 +51,30 @@ import { config } from '../site-config';
         return sectionHeading ? `${sectionHeading} table` : 'Data table';
       };
 
-      const syncScrollable = (el) => {
-        if (!(el instanceof HTMLElement)) return;
-        if (el.scrollWidth > el.clientWidth + 1) {
-          el.setAttribute('tabindex', '0');
-          el.setAttribute('role', 'region');
-          if (!el.hasAttribute('aria-label')) {
-            el.setAttribute('aria-label', labelFor(el));
+      const syncAllScrollable = () => {
+        const labelCounts = new Map();
+        for (const el of scrollTargets) {
+          if (!(el instanceof HTMLElement)) continue;
+          if (el.scrollWidth > el.clientWidth + 1) {
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('role', 'region');
+            const base = labelFor(el);
+            const seen = (labelCounts.get(base) ?? 0) + 1;
+            labelCounts.set(base, seen);
+            el.setAttribute('aria-label', seen === 1 ? base : `${base} (${seen})`);
+          } else {
+            el.removeAttribute('tabindex');
+            el.removeAttribute('role');
+            el.removeAttribute('aria-label');
           }
-        } else {
-          el.removeAttribute('tabindex');
-          el.removeAttribute('role');
-          el.removeAttribute('aria-label');
         }
       };
 
-      for (const el of scrollTargets) {
-        syncScrollable(el);
-      }
+      syncAllScrollable();
 
       if (typeof ResizeObserver !== 'undefined') {
-        const observer = new ResizeObserver((entries) => {
-          for (const entry of entries) {
-            syncScrollable(entry.target);
-          }
+        const observer = new ResizeObserver(() => {
+          syncAllScrollable();
         });
         for (const el of scrollTargets) {
           observer.observe(el);

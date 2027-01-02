@@ -72,7 +72,10 @@ describe("site/ accessibility & theme contracts", () => {
 
     // Dark mode interactive border >= 3:1 (SC 1.4.11) & text >= 4.5:1 (SC 1.4.3)
     expect(contrastRatio(darkTokens["--sl-color-border-interactive"]!, darkTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(darkTokens["--sl-color-gray-5"]!, darkTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(darkTokens["--sl-color-hairline"]!, darkTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(darkTokens["--sl-color-text"]!, darkTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(darkTokens["--sl-color-text"]!, darkTokens["--sl-color-bg-inline-code"]!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(darkTokens["--sl-color-text-accent"]!, darkTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(4.5);
 
     // Light mode normal text tokens >= 4.5:1 (SC 1.4.3)
@@ -88,9 +91,17 @@ describe("site/ accessibility & theme contracts", () => {
     expect(contrastRatio(lightTokens["--sl-color-text-invert"]!, lightTokens["--sl-color-bg-accent"]!)).toBeGreaterThanOrEqual(4.5);
 
     // Light mode interactive border >= 3:1 (SC 1.4.11)
+    expect(contrastRatio(lightTokens["--sl-color-gray-5"]!, lightTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(lightTokens["--sl-color-hairline"]!, lightTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(lightTokens["--sl-color-border-interactive"]!, lightTokens["--sl-color-bg"]!)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(lightTokens["--sl-color-border-interactive"]!, lightTokens["--sl-color-bg-nav"]!)).toBeGreaterThanOrEqual(3);
+
+    // Starlight control border contrast (05c70fca) & handbook skip link clearance (1d63aa68)
+    expect(css).toContain("mobile-starlight-toc summary");
+    expect(css).toContain(".pagination-links a");
+    expect(css).toContain(".pagefind-ui__search-input");
+    expect(css).toContain(".sl-skip-link:focus");
+    expect(css).toContain("var(--sl-nav-height");
 
     // Light-mode linked inline code >= 4.5:1 (SC 1.4.3)
     expect(contrastRatio(lightTokens["--sl-color-accent-high"]!, lightTokens["--sl-color-bg-inline-code"]!)).toBeGreaterThanOrEqual(4.5);
@@ -122,6 +133,11 @@ describe("site/ accessibility & theme contracts", () => {
     expect(css).toMatch(/footer\s+nav\s+a/);
     expect(css).toMatch(/min-height:\s*24px/);
 
+    // SC 2.5.8 (55c7d7df): focused landing skip link in normal flow above header
+    expect(css).toContain('body > a[href="#main"]:focus');
+    expect(css).toContain("position: static !important");
+    expect(css).toContain("min-height: 44px");
+
     // SC 1.4.10: 320px reflow & horizontal scroll wrappers
     expect(css).toMatch(/\.grid\s*>\s*\*[\s\S]*min-width:\s*0/);
     expect(css).toMatch(/div:has\(>\s*table\)[\s\S]*overflow-x:\s*auto/);
@@ -138,21 +154,26 @@ describe("site/ accessibility & theme contracts", () => {
     expect(astroConfig).toContain("tabIndex = 0");
     expect(astroConfig).toContain("accessibleCodeBlocksPlugin");
 
-    // SC 2.5.3: Search override removes shortcut <kbd> and hides it via CSS
+    // SC 2.5.3 & SC 3.3.2 (1468907c): Search override removes shortcut <kbd> and mounts visible label
     const searchAstro = readSiteFile("src/components/Search.astro");
     expect(searchAstro).toContain("@astrojs/starlight/components/Search.astro");
     expect(searchAstro).toContain("shortcut.remove()");
     expect(searchAstro).toContain("display: none !important;");
+    expect(searchAstro).toContain("data-st-search-label");
+    expect(searchAstro).toContain("Search documentation");
+    expect(searchAstro).toContain("data-st-search-status");
 
-    // SC 2.1.1: Starlight handbook tables wrapped via @mcptoolshop/site-theme/accessible-tables
+    // SC 2.1.1 & SC 1.3.1 (08216a37): Starlight handbook tables wrapped & code region labels deduped
     const mdContent = readSiteFile("src/components/MarkdownContent.astro");
     expect(mdContent).toContain("@mcptoolshop/site-theme/accessible-tables");
     expect(mdContent).toContain("wrapAccessibleTablesHtml");
+    expect(mdContent).toContain("dedupeCodeRegionLabels");
 
-    // SC 2.1.1: Landing page marks overflowing code blocks & tables as keyboard-focusable regions
+    // SC 2.1.1 & SC 1.3.1 (08216a37): Landing page marks overflowing code blocks & tables with unique labels
     const indexAstro = readSiteFile("src/pages/index.astro");
     expect(indexAstro).toContain("setAttribute('tabindex', '0')");
     expect(indexAstro).toContain("setAttribute('role', 'region')");
+    expect(indexAstro).toContain("labelCounts");
     expect(indexAstro).toContain("main pre");
     expect(indexAstro).toContain("main div:has(> table)");
   });
