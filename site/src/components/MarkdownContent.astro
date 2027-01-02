@@ -10,8 +10,24 @@
 import DefaultMarkdownContent from '@astrojs/starlight/components/MarkdownContent.astro';
 import { wrapAccessibleTablesHtml } from '@mcptoolshop/site-theme/accessible-tables';
 
+/**
+ * Ensure repeated `<pre role="region" aria-label="...">` code-block landmarks
+ * on the same page carry unique accessible names (WCAG 2.2 SC 1.3.1, 08216a37).
+ */
+function dedupeCodeRegionLabels(markup: string): string {
+  const counts = new Map<string, number>();
+  return markup.replace(/<pre\b[^>]*>/g, (tag) => {
+    if (!/\brole="region"/.test(tag)) return tag;
+    return tag.replace(/\baria-label="([^"]+)"/, (_m, label: string) => {
+      const seen = (counts.get(label) ?? 0) + 1;
+      counts.set(label, seen);
+      return seen === 1 ? `aria-label="${label}"` : `aria-label="${label} (${seen})"`;
+    });
+  });
+}
+
 const rawHtml = await Astro.slots.render('default');
-const html = wrapAccessibleTablesHtml(rawHtml);
+const html = dedupeCodeRegionLabels(wrapAccessibleTablesHtml(rawHtml));
 ---
 
 <DefaultMarkdownContent {...Astro.props}><Fragment set:html={html} /></DefaultMarkdownContent>
